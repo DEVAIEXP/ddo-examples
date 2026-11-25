@@ -157,8 +157,12 @@ def parse_args(*, official_leaf=False):
     if official_leaf:
         parser.add_argument("--memory-monitor", choices=("rss", "full"), default="rss")
         parser.add_argument("--no-stream-offload", action="store_true")
+        parser.add_argument("--record-stream", action="store_true",
+                            help="Opt in to official Diffusers record_stream for streamed leaf transfers.")
         parser.set_defaults(output_dir="outputs/ltx23_image_diffusers_leaf")
         args = parser.parse_args()
+        if args.record_stream and args.no_stream_offload:
+            parser.error("--record-stream requires streamed leaf transfers")
     else:
         parser.add_argument("--purge-before-vae", action="store_true",
                             help="Purge the Windows standby cache after transformer cleanup and before VAE load.")
@@ -406,7 +410,7 @@ def main(*, official_leaf=False):
         "save_metrics": SAVE_METRICS,
         "transformer_memory_manager": TRANSFORMER_MEMORY_MANAGER,
         **({"offload": {"backend": "diffusers", "offload_type": "leaf_level",
-                       "use_stream": not args.no_stream_offload}}
+                       "use_stream": not args.no_stream_offload, "record_stream": args.record_stream}}
            if official_leaf else DYNAMIC_OFFLOAD_SETTINGS.as_metrics()),
         "pre_vae_cleanup_repeats": PRE_VAE_CLEANUP_REPEATS,
         "events": [],
@@ -456,7 +460,7 @@ def main(*, official_leaf=False):
         apply_group_offloading(
             module, onload_device=torch.device(DEVICE), offload_device=torch.device(OFFLOAD_DEVICE),
             offload_type="leaf_level", use_stream=not args.no_stream_offload,
-            low_cpu_mem_usage=low_cpu_mem_usage and not args.no_stream_offload, record_stream=False,
+            low_cpu_mem_usage=low_cpu_mem_usage and not args.no_stream_offload, record_stream=args.record_stream,
         )
         record_event(event_name, time.perf_counter() - start)
 
