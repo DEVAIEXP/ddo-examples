@@ -45,6 +45,9 @@ nav:
       - LTX video phases: docs/benchmarks/ltx23-video-phases.md
       - Qwen Image 2.1: docs/benchmarks/qwen-image-21.md
       - Qwen Image 2.1 phases: docs/benchmarks/qwen-image-21-phases.md
+      - Stable Diffusion XL: docs/benchmarks/sdxl.md
+      - Stable Diffusion XL phases: docs/benchmarks/sdxl-phases.md
+      - Gallery: docs/benchmarks/gallery.md
       - Cumulative model features: docs/benchmarks/model-features.md
       - Reproduction: docs/benchmarks/reproduction.md
   - Developer guides:

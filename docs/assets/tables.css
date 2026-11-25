@@ -33,3 +33,26 @@
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
+
+/* Benchmark gallery: equal-width thumbnails side by side, height kept proportional. */
+.ddo-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 512px), 512px));
+  gap: 1rem;
+  margin: 1rem 0;
+}
+
+.ddo-gallery figure {
+  margin: 0;
+}
+
+.ddo-gallery img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ddo-gallery figcaption {
+  font-size: 0.85em;
+  margin-top: 0.35rem;
+}

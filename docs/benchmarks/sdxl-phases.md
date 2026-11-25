@@ -1,0 +1,150 @@
+# Stable Diffusion XL phase measurements
+
+[Results and recommendations](sdxl.md) · [Measurement details](sdxl-details.md) · [Measurement glossary](glossary.md)
+
+Each phase uses presets as rows. Latency is wall time; GPU peaks are sampled absolute driver usage and RAM peaks are process RSS, in GiB. Values come from the same selected runs as the main results. Full-run totals remain on that page.
+
+**Denoising** latency is the sampling loop through the CPU readback of the final
+latent, the same interval as the main results, including weight transfers and scheduler work, rather than an isolated
+UNet-forward timer. **VAE decode** is the official decode call; it excludes VAE
+loading, attachment, cleanup and saving. Each phase uses its own monitored peaks;
+no phase is estimated by subtraction and nested intervals must not be added to
+their aggregates.
+
+Text encoder aggregates include loading, attachment, encoding and cleanup of both
+text encoders. Their latency sums disjoint recorded phases and their memory is the
+maximum recorded peak. Other setup/output phases are expandable below. N/A means
+unavailable, not zero.
+
+<a id="windows-bf16"></a>
+
+## Windows 1024×1024 — BF16 runtime control
+
+The rows use the same staged runs as the main comparison, with no standby purge.
+Collect phases report DDO metrics and do not exist for Leaf.
+
+### Text encoder
+
+| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [Official Diffusers Leaf](sdxl-details.md#windows-1024-leaf-control) | 3.34 | 1.30 | 2.86 |
+| [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 4.15 | 2.74 | 2.09 |
+| [`one_shot_fast` with profile](sdxl-details.md#windows-1024-one-shot-fast) | 3.28 | 1.30 | 2.86 |
+
+### Denoising
+
+| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [Official Diffusers Leaf](sdxl-details.md#windows-1024-leaf-control) | 63.51 | 1.49 | 6.48 |
+| [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 16.77 | 6.78 | 1.45 |
+| [`one_shot_fast` with profile](sdxl-details.md#windows-1024-one-shot-fast) | 23.87 | 4.24 | 4.30 |
+
+### VAE decode
+
+| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [Official Diffusers Leaf](sdxl-details.md#windows-1024-leaf-control) | 0.54 | 5.44 | 1.71 |
+| [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.56 | 5.42 | 1.50 |
+| [`one_shot_fast` with profile](sdxl-details.md#windows-1024-one-shot-fast) | 0.52 | 5.44 | 4.31 |
+
+<details markdown="1">
+
+<summary>Other setup and output phases</summary>
+
+**Metadata**
+
+| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [Official Diffusers Leaf](sdxl-details.md#windows-1024-leaf-control) | 0.22 | 1.03 | 0.78 |
+| [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.21 | 1.03 | 0.78 |
+| [`one_shot_fast` with profile](sdxl-details.md#windows-1024-one-shot-fast) | 0.21 | 1.03 | 0.78 |
+
+**Purge before UNet**
+
+| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [Official Diffusers Leaf](sdxl-details.md#windows-1024-leaf-control) | 0.00 | 1.10 | 1.34 |
+| [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.02 | 1.08 | 1.18 |
+| [`one_shot_fast` with profile](sdxl-details.md#windows-1024-one-shot-fast) | 0.01 | 1.10 | 1.34 |
+
+**Load UNet**
+
+| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [Official Diffusers Leaf](sdxl-details.md#windows-1024-leaf-control) | 0.68 | 1.10 | 1.35 |
+| [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.84 | 1.08 | 1.19 |
+| [`one_shot_fast` with profile](sdxl-details.md#windows-1024-one-shot-fast) | 0.69 | 1.10 | 1.35 |
+
+**Attach UNet**
+
+| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [Official Diffusers Leaf](sdxl-details.md#windows-1024-leaf-control) | 0.05 | 1.10 | 1.35 |
+| [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 4.76 | 6.11 | 5.96 |
+| [`one_shot_fast` with profile](sdxl-details.md#windows-1024-one-shot-fast) | 1.68 | 3.97 | 7.52 |
+
+**Prepare latents**
+
+| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [Official Diffusers Leaf](sdxl-details.md#windows-1024-leaf-control) | 0.00 | 1.10 | 1.35 |
+| [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.02 | 6.11 | 1.19 |
+| [`one_shot_fast` with profile](sdxl-details.md#windows-1024-one-shot-fast) | 0.00 | 3.97 | 4.04 |
+
+**Collect UNet**
+
+| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [Official Diffusers Leaf](sdxl-details.md#windows-1024-leaf-control) | N/A | N/A | N/A |
+| [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.00 | 6.78 | 1.45 |
+| [`one_shot_fast` with profile](sdxl-details.md#windows-1024-one-shot-fast) | 0.00 | 4.24 | 4.30 |
+
+**Cleanup UNet**
+
+| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [Official Diffusers Leaf](sdxl-details.md#windows-1024-leaf-control) | 0.35 | 1.49 | 6.48 |
+| [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.14 | 6.78 | 1.45 |
+| [`one_shot_fast` with profile](sdxl-details.md#windows-1024-one-shot-fast) | 0.15 | 4.24 | 4.30 |
+
+**Load VAE**
+
+| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [Official Diffusers Leaf](sdxl-details.md#windows-1024-leaf-control) | 0.45 | 1.10 | 1.70 |
+| [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.37 | 1.09 | 1.45 |
+| [`one_shot_fast` with profile](sdxl-details.md#windows-1024-one-shot-fast) | 0.36 | 1.10 | 4.30 |
+
+**Attach VAE**
+
+| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [Official Diffusers Leaf](sdxl-details.md#windows-1024-leaf-control) | 0.07 | 1.10 | 1.70 |
+| [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.16 | 1.21 | 1.56 |
+| [`one_shot_fast` with profile](sdxl-details.md#windows-1024-one-shot-fast) | 0.06 | 1.10 | 4.30 |
+
+**Collect VAE**
+
+| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [Official Diffusers Leaf](sdxl-details.md#windows-1024-leaf-control) | N/A | N/A | N/A |
+| [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.00 | 5.42 | 1.49 |
+| [`one_shot_fast` with profile](sdxl-details.md#windows-1024-one-shot-fast) | 0.02 | 5.44 | 4.34 |
+
+**Cleanup VAE**
+
+| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [Official Diffusers Leaf](sdxl-details.md#windows-1024-leaf-control) | 0.17 | 5.44 | 1.74 |
+| [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.13 | 5.42 | 1.49 |
+| [`one_shot_fast` with profile](sdxl-details.md#windows-1024-one-shot-fast) | 0.13 | 5.44 | 4.34 |
+
+**Save image**
+
+| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [Official Diffusers Leaf](sdxl-details.md#windows-1024-leaf-control) | 0.08 | 1.10 | 1.74 |
+| [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.09 | 1.09 | 1.49 |
+| [`one_shot_fast` with profile](sdxl-details.md#windows-1024-one-shot-fast) | 0.08 | 1.10 | 4.34 |
+
+</details>

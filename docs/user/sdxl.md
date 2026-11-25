@@ -1,7 +1,8 @@
 # Stable Diffusion XL
 
-> **Status:** experimental. The Leaf control has one selected Windows observation;
-> the linear runner has CPU tests only. There are no published SDXL benchmark rows.
+> **Status:** experimental. Selected Windows measurements are in the
+> [SDXL benchmarks](../benchmarks/sdxl.md). The DDO linear runner needs DDO options
+> that the published `0.1.0rc5` package does not include.
 
 ## Model and requirements
 
