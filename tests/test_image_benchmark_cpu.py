@@ -551,7 +551,7 @@ def test_export_profile_rekeys_and_preserves_conflicting_recommendation(tmp_path
 
 @pytest.mark.parametrize(("recipe", "family", "platform", "case_name"), [
     (recipe, family, "windows", None)
-    for recipe in suite.RECIPES for family in ("runtime", "attention")
+    for recipe in suite.CUSTOM_BLOCK_RECIPES for family in ("runtime", "attention")
 ] + [("qwen-image21", "runtime", "wsl", case) for case in ("wsl-compat", "vmm-fast")]
   + [("ltx23-image", "runtime", "linux", case)
      for case in ("official-leaf", "one-shot-fast", "low-ram-safe", "vmm-fast")]
@@ -745,7 +745,7 @@ def test_one_shot_calibration_and_measurement_use_same_purge_policy(transformer_
         assert ("--purge-before-transformer" in command) == transformer_only
 
 
-@pytest.mark.parametrize("recipe", suite.RECIPES)
+@pytest.mark.parametrize("recipe", suite.CUSTOM_BLOCK_RECIPES)
 def test_low_ram_uses_named_profile_without_a_fixed_budget_override(recipe):
     selection = args(recipe, case="low-ram-safe")
     for stage in suite.build_plan(selection)["cases"]["low-ram-safe"]["stages"]:

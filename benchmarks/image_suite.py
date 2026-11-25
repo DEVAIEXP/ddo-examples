@@ -39,7 +39,19 @@ RECIPES = {
         "size": (1024, 1024), "steps": 20, "seed": 42,
         "prompt": "A capybara wearing a wizard hat, reading by candlelight, oil painting",
     },
+    # Official Stable Diffusion XL Modular blocks (no custom blocks), BF16 copy of the base model.
+    "sdxl": {
+        "folder": "sdxl", "model": "elismasilva/stable-diffusion-xl-bf16",
+        "snapshot": "2902f7568dc00e45eb107f3276b142f55b185bc3",
+        "blocks": None,
+        "size": (1024, 1024), "steps": 30, "seed": 42, "guidance_scale": 7.5,
+        "prompt": "A capybara wearing a wizard hat, reading by candlelight, oil painting",
+        "negative_prompt": "blurry, low quality, deformed, distorted, artifacts, watermark, text",
+    },
 }
+# Recipes that run custom blocks and share the LTX/Qwen runtime, attention and component families.
+CUSTOM_BLOCK_RECIPES = ("ltx23-image", "qwen-image21")
+SDXL_RUNTIME = ("official-resident", "official-leaf", "one-shot-fast")
 
 
 def read_json(path):
@@ -177,7 +189,62 @@ def vmm_attention_command(command, recipe, variant):
     return command
 
 
+def build_sdxl_plan(args):
+    """Windows SDXL runtime cases on the official Modular blocks, staged by the SDXL runners."""
+    if args.family != "runtime" or getattr(args, "platform", "windows") != "windows":
+        raise ValueError("The SDXL recipe is prepared only for the Windows runtime family.")
+    if getattr(args, "purge_before_transformer_only", False) or getattr(args, "attention_runtime", None):
+        raise ValueError("The SDXL recipe uses no purge or attention overrides.")
+    recipe = RECIPES["sdxl"]
+    checkpoint = (args.checkpoint or hub_snapshot(recipe["model"], recipe["snapshot"])).resolve()
+    cases = SDXL_RUNTIME
+    if args.case:
+        if args.case not in cases:
+            raise ValueError(f"{args.case} is not an SDXL runtime case")
+        cases = (args.case,)
+    plans = {}
+    for case in cases:
+        leaf = case == "official-leaf"
+        resident = case == "official-resident"
+        runner = "run_diffusers_leaf" if leaf else "run_dynamic_modular"
+        command = [
+            sys.executable, "-B", "-u", str(ROOT / "scripts" / recipe["folder"] / (runner + ".py")),
+            "--model-path", str(checkpoint), "--model-variant", "none", "--dtype", "bfloat16",
+            "--local-files-only", "--prompt", recipe["prompt"], "--negative-prompt", recipe["negative_prompt"],
+            "--width", str(recipe["size"][0]), "--height", str(recipe["size"][1]),
+            "--steps", str(recipe["steps"]), "--guidance-scale", str(recipe["guidance_scale"]),
+            "--seed", str(recipe["seed"]), "--memory-monitor", "rss", "--metrics-level", "2", "--save-metrics",
+            "--no-purge-before-run", "--no-purge-before-transformer", "--no-purge-after-run",
+        ]
+        profile = None
+        if not leaf:
+            command += ["--ddo-preset", "off" if resident else "one_shot_fast", "--vae-resident",
+                        "--no-purge-after-text-encoder"]
+        if case == "one-shot-fast":
+            width, height = recipe["size"]
+            profile = f"sdxl-{width}x{height}-{recipe['steps']}steps-one-shot-fast"
+            command += ["--ddo-profile", profile]
+        stages = []
+        if profile:
+            stages.append({"name": "profile-1", "command": command + ["--build-ddo-profile"]})
+        stages.append({"name": "measure", "command": command})
+        plans[case] = {
+            "stages": stages, "preset": None if leaf else ("off" if resident else "one_shot_fast"),
+            "routes": {"transformer": "official_diffusers_leaf" if leaf else "none" if resident else "linear_runtime",
+                       "encoder": "diffusers_leaf" if not resident else "resident", "vae": "resident"},
+            "dispatcher": None, "profile": profile,
+            "required_phase_memory": ["denoise", "decode"], "hold": None,
+        }
+    return {"schema": 1, "platform": "windows", "recipe": "sdxl", "nominal_vram_gib": 8,
+            "family": args.family, "checkpoint": str(checkpoint), "custom_blocks": None,
+            "checkpoint_revision": recipe["snapshot"], "blocks_revision": None,
+            "environment_overrides": {"DIFFUSERS_ATTN_BACKEND": "native", "HF_HUB_OFFLINE": "1",
+                                      "PYTHONNOUSERSITE": "1"}, "cases": plans}
+
+
 def build_plan(args):
+    if args.recipe == "sdxl":
+        return build_sdxl_plan(args)
     from scripts.helpers.model_sources import source_argument
     reuse = args.family == "reuse"
     if reuse and (args.recipe != "ltx23-image" or getattr(args, "platform", "windows") != "windows"):
@@ -481,8 +548,8 @@ def execution_identity(plan, expected_dll=None):
         vae = Path(command[command.index("--vae-model-path") + 1])
         if not (vae / "config.json").is_file() or not any(vae.glob("*.safetensors")):
             raise ValueError(f"Expected native VAE source files in the reviewed checkpoint: {vae}")
-    blocks = Path(plan["custom_blocks"])
     needs_blocks = any("--custom-blocks" in case["stages"][-1]["command"] for case in plan["cases"].values())
+    blocks = Path(plan["custom_blocks"]) if plan["custom_blocks"] else None
     if needs_blocks and (git(blocks, "rev-parse", "HEAD") != plan["blocks_revision"]
                          or git(blocks, "status", "--porcelain")):
         raise ValueError("Custom blocks must be at the reviewed clean revision.")
@@ -536,10 +603,16 @@ def verify_stage(recipe, case, stage, output, profile_dir):
     if ((workload.get("width"), workload.get("height")) != recipe["size"]
             or workload.get("seed") != recipe["seed"]):
         raise ValueError("The report does not match the requested shape or seed.")
-    transformer = report.get("dynamic_offload_reports", {}).get("transformer", {})
+    denoiser = "unet" if recipe["folder"] == "sdxl" else "transformer"
+    transformer = report.get("dynamic_offload_reports", {}).get(denoiser, {})
     executed_mode = (transformer.get("configuration", {}).get("dynamic_offload_execution_mode")
                      or report.get("dynamic_offload_execution_mode"))
-    if case["preset"] and executed_mode != case["routes"]["transformer"]:
+    if case["routes"]["transformer"] == "none":
+        # The resident route installs no DDO runtime; its component reports must all say so.
+        reports = report.get("dynamic_offload_reports", {})
+        if not reports or any(info.get("route") != "none" for info in reports.values()):
+            raise ValueError("Expected every component on the resident none route.")
+    elif case["preset"] and executed_mode != case["routes"]["transformer"]:
         raise ValueError(f"Unexpected transformer runtime: {executed_mode!r}")
     if not case["preset"] and report.get("offload", {}).get("offload_type") != "leaf_level":
         raise ValueError("Runner did not report official leaf-level offload.")
@@ -1120,7 +1193,8 @@ def main(run):
     parser.add_argument("--platform", choices=("windows", "linux", "wsl"), default="windows")
     parser.add_argument("--recipe", required=True, choices=RECIPES)
     parser.add_argument("--family", choices=("runtime", "attention", "components", "reuse"), default="runtime")
-    parser.add_argument("--case", choices=sorted(set(RUNTIME) | set(WSL_RUNTIME) | ATTENTION.keys() | {LOW_RAM_VAE_PURGE, "warm-process"}))
+    parser.add_argument("--case", choices=sorted(set(RUNTIME) | set(WSL_RUNTIME) | ATTENTION.keys()
+                                                 | set(SDXL_RUNTIME) | {LOW_RAM_VAE_PURGE, "warm-process"}))
     parser.add_argument("--attention-runtime", choices=("vmm-fast",), help="Use the reviewed VMM Fast control.")
     parser.add_argument("--reference-manifest", type=Path, help="Completed SDPA runtime session manifest.")
     parser.add_argument("--component-reference-manifest", type=Path,
@@ -1148,6 +1222,12 @@ def main(run):
     parser.add_argument("--preflight", action="store_true", help="Check package and input identity without a runner.")
     parser.add_argument("--execute", action="store_true")
     args = parser.parse_args()
+    if args.recipe == "sdxl" and (args.platform != "windows" or args.family != "runtime"
+                                  or args.attention_runtime or args.custom_blocks or args.inventory
+                                  or args.purge_before_transformer_only or args.no_purge):
+        parser.error("The SDXL recipe supports the Windows runtime family only, without overrides.")
+    if args.recipe != "sdxl" and args.case in ("official-resident",):
+        parser.error("official-resident is an SDXL runtime case.")
     if args.component_reference_manifest and (
             args.platform != "linux" or args.recipe != "qwen-image21"
             or args.family != "components" or args.case != "vmm-fast"
