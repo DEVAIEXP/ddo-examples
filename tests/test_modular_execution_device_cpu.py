@@ -45,3 +45,11 @@ def test_pin_overrides_the_first_parameter_fallback():
     pin_execution_device(pipeline, "meta")
     assert pipeline._execution_device == torch.device("meta")
 
+
+@pytest.mark.parametrize("name", ["run_diffusers_leaf.py"])
+def test_sdxl_runners_pin_every_sub_pipeline(name):
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "scripts/sdxl" / name).read_text(encoding="utf-8")
+    assert source.count("pin_execution_device(") == 4
+    assert source.count(".init_pipeline()") == 4

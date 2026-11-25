@@ -15,7 +15,7 @@ from scripts.helpers.runner_controls import parse_common_arguments, purge_for_ru
 from scripts.helpers.ltx2.lora import add_lora_arguments, validate_lora_arguments
 
 ROOT = Path(__file__).parents[1]
-RUNNERS = sorted(path for model in ("ltx2_image", "ltx2_video", "qwen_image_21")
+RUNNERS = sorted(path for model in ("ltx2_image", "ltx2_video", "qwen_image_21", "sdxl")
                  for path in (ROOT / "scripts" / model).glob("run*.py"))
 
 
@@ -157,6 +157,7 @@ LIFECYCLE_EXCEPTIONS = {
     "ltx2_video/run_dynamic_modular_sdnq_distilled.py": (LIFECYCLE_PHASES, False),
     "qwen_image_21/run_diffusers_leaf.py": (("before_run", "before_transformer", "after_run"), None),
     "qwen_image_21/run_dynamic_modular_sdnq.py": (LIFECYCLE_PHASES, False),
+    "sdxl/run_diffusers_leaf.py": (("before_run", "before_transformer", "after_run"), None),
 }
 PURGE_BEFORE_VAE = {"ltx2_image/run_dynamic_modular_distilled.py", "ltx2_video/run_dynamic_modular_distilled.py"}
 

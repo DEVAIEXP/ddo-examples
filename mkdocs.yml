@@ -35,6 +35,7 @@ nav:
       - LTX image: docs/user/ltx2-image.md
       - LTX video: docs/user/ltx2-video.md
       - Qwen Image 2.1: docs/user/qwen-image-21.md
+      - Stable Diffusion XL: docs/user/sdxl.md
   - Benchmarks:
       - Overview: docs/benchmarks/README.md
       - Labels and memory: docs/benchmarks/glossary.md
