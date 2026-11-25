@@ -309,7 +309,8 @@ PUBLIC_VIDEO = [ROOT / "scripts/ltx2_video" / name for name in (
     "run_dynamic_minimal.py", "run_dynamic_modular_distilled.py",
     "run_dynamic_modular_sdnq_distilled.py", "run_dynamic_modular_vmm_distilled.py")]
 
-LINEAR_PROFILE_RUNNERS = [PUBLIC_LTX_LINEAR[0], PUBLIC_VIDEO[1], PUBLIC_QWEN_OTHER[1]]
+LINEAR_PROFILE_RUNNERS = [PUBLIC_LTX_LINEAR[0], PUBLIC_VIDEO[1], PUBLIC_QWEN_OTHER[1],
+                          ROOT / "scripts/sdxl/run_dynamic_modular.py"]
 
 
 @pytest.mark.parametrize("path", LINEAR_PROFILE_RUNNERS)

@@ -1,7 +1,7 @@
 # Stable Diffusion XL
 
-> **Status:** experimental. The Leaf control has selected Windows observations only.
-> There are no published SDXL benchmark rows.
+> **Status:** experimental. The Leaf control has one selected Windows observation;
+> the linear runner has CPU tests only. There are no published SDXL benchmark rows.
 
 ## Model and requirements
 
@@ -23,6 +23,7 @@ to use the default weight files, and `--local-files-only` for offline runs.
 | Script in `scripts/sdxl/` | Purpose |
 | --- | --- |
 | `run_diffusers_leaf.py` | Staged text-to-image control with official Diffusers leaf offload, or fully on the GPU |
+| `run_dynamic_modular.py` | Staged text-to-image with DDO linear offload |
 
 ## Staged control
 
@@ -69,3 +70,31 @@ Reports follow the shared [runner controls](runner-controls.md), including
 `--memory-monitor`, `--save-metrics` and the optional Windows standby purge
 switches `--purge-before-run`, `--purge-before-transformer` (before the UNet
 loads) and `--purge-after-run`.
+
+## DDO linear runner
+
+`run_dynamic_modular.py` runs the same stages and phases, plus `collect_unet`
+and `collect_vae` for the DDO component reports. The UNet is loaded with DDO's
+component loader and attached on the linear runtime; the text encoders and VAE
+follow the selected `--ddo-preset` policy (`auto` selects leaf without stream
+for the VAE). `--vae-tiling`, `--vae-leaf-offload` and `--vae-resident` select
+the decode route explicitly.
+
+The linear runtime streams dense linear weights. About 13% of the SDXL UNet
+weights are dense convolutions above the small-tensor threshold; the runner
+keeps them resident on the GPU through DDO's `resident_unmanaged_parameters`
+option. In a selected Windows comparison, streaming them instead saved about
+0.6 GiB of GPU memory and cost about 3% more time per step. The report's
+`unmanaged_large_tensor_*` fields show how many large tensors were kept
+resident this way.
+
+`--ddo-preset off` runs every component resident with no DDO hooks, like
+official Diffusers without offload (the `official-resident` route). Linear
+presets accept `--ddo-profile NAME` for a saved capacity profile;
+`--build-ddo-profile` calibrates it from the denoise workload and stops before
+decoding.
+
+```powershell
+python -B scripts/sdxl/run_dynamic_modular.py --help
+python -B scripts/sdxl/run_dynamic_modular.py --steps 30 --guidance-scale 7.5 --seed 42
+```

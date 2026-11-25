@@ -46,7 +46,7 @@ def test_pin_overrides_the_first_parameter_fallback():
     assert pipeline._execution_device == torch.device("meta")
 
 
-@pytest.mark.parametrize("name", ["run_diffusers_leaf.py"])
+@pytest.mark.parametrize("name", ["run_diffusers_leaf.py", "run_dynamic_modular.py"])
 def test_sdxl_runners_pin_every_sub_pipeline(name):
     from pathlib import Path
 
