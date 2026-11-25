@@ -59,6 +59,9 @@ def parse_args(argv=None):
     parser.add_argument("--leaf-offload", action=argparse.BooleanOptionalAction, default=True,
                         help="Official leaf offload for the text encoders and UNet; --no-leaf-offload keeps "
                              "each of them fully on the GPU during its stage.")
+    parser.add_argument("--record-stream", action=argparse.BooleanOptionalAction, default=True,
+                        help="Record streamed leaf transfers on the compute stream (official Diffusers "
+                             "record_stream); --no-record-stream waits on them instead.")
     parser.add_argument("--no-stream-offload", action="store_true",
                         help="Use non-streamed Leaf for the text encoders and UNet.")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/sdxl_base_diffusers_leaf")
@@ -72,6 +75,8 @@ def parse_args(argv=None):
         parser.error("--width and --height must be multiples of 8")
     if args.no_stream_offload and not args.leaf_offload:
         parser.error("--no-stream-offload requires leaf offload")
+    # Diffusers accepts record_stream only together with streamed transfers.
+    args.record_stream = args.record_stream and not args.no_stream_offload
     return args
 
 
@@ -105,7 +110,7 @@ def main():
     offload = None if not args.leaf_offload else {
         "offload_type": "leaf_level",
         "use_stream": not args.no_stream_offload,
-        "record_stream": False,
+        "record_stream": args.record_stream,
         "low_cpu_mem_usage": not args.no_stream_offload,
         "non_blocking": False,
     }
