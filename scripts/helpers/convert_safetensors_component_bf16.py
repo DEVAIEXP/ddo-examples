@@ -2,6 +2,9 @@
 
 The source directory and any existing destination are never overwritten.
 This is checkpoint preparation, not DDO runtime residency or quantization logic.
+Diffusers components use ``diffusion_pytorch_model.safetensors``; Transformers
+components such as text encoders use ``model.safetensors``. Variant files of the
+same weights (for example ``model.fp16.safetensors``) are ignored, not converted.
 """
 
 import argparse
@@ -24,7 +27,10 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def convert_component(source, output):
+WEIGHT_NAMES = ("diffusion_pytorch_model.safetensors", "model.safetensors")
+
+
+def convert_component(source, output, weights_name=None):
     source = Path(source).resolve(strict=True)
     output = Path(output).resolve()
     if output.exists():
@@ -32,10 +38,21 @@ def convert_component(source, output):
     if output == source or source in output.parents:
         raise ValueError("Destination must be separate from the source component")
     config = source / "config.json"
-    weights = source / "diffusion_pytorch_model.safetensors"
+    if weights_name is None:
+        present = [name for name in WEIGHT_NAMES if (source / name).is_file()]
+        if len(present) != 1:
+            raise ValueError(f"Require config.json and exactly one of {', '.join(WEIGHT_NAMES)}")
+        weights_name = present[0]
+    if weights_name not in WEIGHT_NAMES:
+        raise ValueError(f"Unsupported weights file name: {weights_name}")
+    weights = source / weights_name
     if not config.is_file() or not weights.is_file():
-        raise ValueError("Require config.json and diffusion_pytorch_model.safetensors")
-    if len(list(source.glob("*.safetensors"))) != 1 or list(source.glob("*.index.json")):
+        raise ValueError(f"Require config.json and {weights_name}")
+    stem = weights_name.removesuffix(".safetensors")
+    # Variant files of the same weights (stem.<variant>.safetensors) are not part of this checkpoint.
+    unrelated = [path.name for path in source.glob("*.safetensors")
+                 if path.name != weights_name and not path.name.startswith(stem + ".")]
+    if unrelated or list(source.glob("*.index.json")):
         raise ValueError("Only a standalone unsharded dense component is supported")
     # Fail early on malformed config; its contents are preserved, not rewritten.
     json.loads(config.read_text(encoding="utf-8"))
@@ -81,6 +98,7 @@ def convert_component(source, output):
         report = {
             "schema_version": 1,
             "source_directory": str(source),
+            "weights_name": weights_name,
             "source_sha256": before_hash,
             "output_sha256": sha256(target),
             "source_dtypes": source_dtypes,
