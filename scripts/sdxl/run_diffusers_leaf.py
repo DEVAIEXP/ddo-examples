@@ -59,9 +59,9 @@ def parse_args(argv=None):
     parser.add_argument("--leaf-offload", action=argparse.BooleanOptionalAction, default=True,
                         help="Official leaf offload for the text encoders and UNet; --no-leaf-offload keeps "
                              "each of them fully on the GPU during its stage.")
-    parser.add_argument("--record-stream", action=argparse.BooleanOptionalAction, default=True,
-                        help="Record streamed leaf transfers on the compute stream (official Diffusers "
-                             "record_stream); --no-record-stream waits on them instead.")
+    parser.add_argument("--record-stream", action=argparse.BooleanOptionalAction, default=False,
+                        help="Opt in to official Diffusers record_stream for streamed leaf transfers. Off by "
+                             "default, like the other lab Leaf controls (streamed transfers only).")
     parser.add_argument("--no-stream-offload", action="store_true",
                         help="Use non-streamed Leaf for the text encoders and UNet.")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/sdxl_base_diffusers_leaf")

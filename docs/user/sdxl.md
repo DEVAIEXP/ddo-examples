@@ -39,10 +39,11 @@ stage at a time and records every phase:
 4. Decoding: the VAE is loaded, resident on the GPU by default, and released
    after decoding.
 
-The text encoders and UNet use streamed leaf offload with `record_stream`
-unless `--no-record-stream` or `--no-stream-offload` is passed. In a selected
-Windows check, `record_stream` made the streamed leaf UNet about 27% faster
-at the same denoise memory. `--no-leaf-offload` instead loads each of them
+The text encoders and UNet use streamed leaf offload, like the other lab Leaf
+controls, unless `--no-stream-offload` is passed. `--record-stream` opts in to
+Diffusers `record_stream` for those transfers; in a selected Windows check it
+made the streamed leaf UNet about 27% faster at the same denoise memory.
+It can delay freeing transferred weights, so it is not the default. `--no-leaf-offload` instead loads each of them
 fully on the GPU during its own stage, to measure resident inference. `--vae-leaf-offload` uses non-streamed leaf
 offload for the VAE, and `--vae-tiling` enables spatial tiling. The SDXL VAE tiles only
 outputs larger than its configured sample size (1024 px), so the runners refuse

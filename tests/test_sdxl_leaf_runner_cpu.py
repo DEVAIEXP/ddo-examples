@@ -166,12 +166,13 @@ def test_official_blocks_chain_through_the_runner_stages_on_cpu():
     assert vae.dtype == torch.float32 and image.size == (16, 16)
 
 
-def test_record_stream_defaults_on_and_follows_streaming():
+def test_record_stream_is_opt_in_and_follows_streaming():
     from scripts.sdxl.run_diffusers_leaf import parse_args
 
-    assert parse_args([]).record_stream is True
-    assert parse_args(["--no-record-stream"]).record_stream is False
+    # Same default as the other lab Leaf controls: streamed transfers, no record_stream.
+    assert parse_args([]).record_stream is False
+    assert parse_args(["--record-stream"]).record_stream is True
     # Diffusers accepts record_stream only with streamed transfers.
-    assert parse_args(["--no-stream-offload"]).record_stream is False
+    assert parse_args(["--record-stream", "--no-stream-offload"]).record_stream is False
     source = LEAF.read_text(encoding="utf-8")
     assert '"record_stream": args.record_stream,' in source
