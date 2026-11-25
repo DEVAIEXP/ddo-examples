@@ -74,7 +74,11 @@ loads) and `--purge-after-run`.
 ## DDO linear runner
 
 `run_dynamic_modular.py` runs the same stages and phases, plus `collect_unet`
-and `collect_vae` for the DDO component reports. The UNet is loaded with DDO's
+and `collect_vae` for the DDO component reports. SDXL names its components
+`text_encoder_2` and `unet`, so the runner turns on DDO's
+[component policy name patterns](https://github.com/DEVAIEXP/diffusers-dynamic-offloader/blob/main/docs/user/component-strategies.md#component-policy-resolution):
+both text encoders and the UNet follow the selected preset's text-encoder and
+denoiser policies. The UNet is loaded with DDO's
 component loader and attached on the linear runtime; the text encoders and VAE
 follow the selected `--ddo-preset` policy (`auto` selects leaf without stream
 for the VAE). `--vae-tiling`, `--vae-leaf-offload` and `--vae-resident` select

@@ -71,7 +71,7 @@ def test_linear_presets_keep_unet_convolutions_resident():
     from scripts.sdxl.run_dynamic_modular import parse_args, unet_offload_options
 
     args = parse_args(["--ddo-preset", "one_shot_fast"])
-    assert unet_offload_options(args) == {"preset": "one_shot_fast", "resident_unmanaged_parameters": True}
+    assert unet_offload_options(args) == {"resident_unmanaged_parameters": True}
 
 
 def test_default_route_attaches_a_tiny_unet_on_cpu():
@@ -179,7 +179,7 @@ def test_compat_and_resident_presets_use_the_ddo_route(preset):
     from scripts.sdxl.run_dynamic_modular import parse_args, unet_offload_options
 
     args = parse_args(["--ddo-preset", preset])
-    assert unet_offload_options(args) == {"preset": preset}
+    assert unet_offload_options(args) == {}
 
 
 def test_off_preset_result_supports_the_runner_lifecycle_on_cpu():
@@ -202,11 +202,34 @@ def test_capacity_profile_options_and_calibration_stop():
     from scripts.sdxl.run_dynamic_modular import parse_args, unet_offload_options
 
     args = parse_args(["--ddo-profile", "sdxl-bf16-1024", "--build-ddo-profile"])
-    assert unet_offload_options(args) == {
-        "preset": "auto", "resident_unmanaged_parameters": True, "resident_module_budget_gb": 0.0,
-    }
+    assert unet_offload_options(args) == {"resident_unmanaged_parameters": True, "resident_module_budget_gb": 0.0}
     assert (args.ddo_profile, args.build_ddo_profile) == ("sdxl-bf16-1024", True)
     source = LINEAR.read_text(encoding="utf-8")
     # Calibration returns after the UNet is released and before the VAE loads.
     stop = source.index('metrics["operation"] = "capacity_profile_calibration"')
     assert source.index('run.phase("cleanup_unet")') < stop < source.index('run.phase("load_vae")')
+
+
+
+@pytest.mark.parametrize("preset,text_route,unet_route", [
+    ("one_shot_fast", "diffusers_group_offload", "dynamic_offload"),
+    ("diffusers_leaf_offload_compat", "diffusers_group_offload", "diffusers_group_offload"),
+    ("off", "none", "none"),
+])
+def test_both_text_encoders_and_the_unet_take_the_preset_family_routes(preset, text_route, unet_route):
+    """SDXL names (text_encoder_2, unet) resolve through DDO's name-family policies."""
+    import torch
+    from diffusers_dynamic_offloader import enable_offload
+
+    from scripts.sdxl.run_dynamic_modular import offload_settings, parse_args, unet_offload_options
+
+    args = parse_args(["--ddo-preset", preset])
+    settings = offload_settings(args, "cpu")
+    assert settings.component_policy_patterns and settings.effective_preset
+    routes = {}
+    for name, options in (("text_encoder", {}), ("text_encoder_2", {}), ("unet", unet_offload_options(args))):
+        module = torch.nn.Sequential(torch.nn.Linear(4, 4)).eval()
+        result = enable_offload(module, settings=settings, component=name, execution_device="cpu",
+                                use_environment=False, use_stream=False, record_stream=False, **options)
+        routes[name] = result.route
+    assert routes == {"text_encoder": text_route, "text_encoder_2": text_route, "unet": unet_route}

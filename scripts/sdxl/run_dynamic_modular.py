@@ -85,12 +85,26 @@ def parse_args(argv=None):
     return args
 
 
+def offload_settings(args, device):
+    """One DDO settings object for every component, with name-family policy matching.
+
+    SDXL names its components text_encoder_2 and unet, which the preset policies
+    do not list by exact name; pattern matching gives them the text-encoder and
+    denoiser policies instead of a silent fallback.
+    """
+    from diffusers_dynamic_offloader import DynamicOffloadSettings
+
+    return DynamicOffloadSettings.from_env(execution_device=device, offload_device="cpu",
+                                           default_preset=args.ddo_preset, environ={},
+                                           component_policy_patterns=True)
+
+
 def unet_offload_options(args):
-    """Keyword arguments for enable_offload on the UNet; DDO owns the policy."""
+    """Extra keyword arguments for enable_offload on the UNet; DDO owns the policy."""
     if args.ddo_preset in COMPAT_PRESETS:
         # DDO resolves the component route (official group offload or resident); no linear runtime.
-        return {"preset": args.ddo_preset}
-    options = {"preset": args.ddo_preset, "resident_unmanaged_parameters": True}
+        return {}
+    options = {"resident_unmanaged_parameters": True}
     if args.ddo_profile:
         # A zero fixed budget lets DDO resolve the named capacity profile.
         options["resident_module_budget_gb"] = 0.0
@@ -152,8 +166,11 @@ def main():
         "diffusers_source": diffusers.__file__,
     }
 
+    settings = offload_settings(args, device)
+
     def attach(module, component, **options):
-        return enable_offload(module, component=component, execution_device=device, use_environment=False,
+        return enable_offload(module, settings=settings, component=component, execution_device=device,
+                              use_environment=False,
                               record_event=run.tracker.record_event, **options)
 
     with RunnerReporting(args, metrics, device) as run:
@@ -189,8 +206,8 @@ def main():
             tokenizer = CLIPTokenizer.from_pretrained(model, subfolder="tokenizer", **loading)
             tokenizer_2 = CLIPTokenizer.from_pretrained(model, subfolder="tokenizer_2", **loading)
         with run.phase("attach_text_encoder"):
-            text_result = attach(text_encoder, "text_encoder", preset=args.ddo_preset)
-            text_result_2 = attach(text_encoder_2, "text_encoder_2", preset=args.ddo_preset)
+            text_result = attach(text_encoder, "text_encoder")
+            text_result_2 = attach(text_encoder_2, "text_encoder_2")
             prompt_pipe = pin_execution_device(StableDiffusionXLTextEncoderStep().init_pipeline(), device)
             prompt_pipe.update_components(text_encoder=text_result.module, text_encoder_2=text_result_2.module,
                                           tokenizer=tokenizer, tokenizer_2=tokenizer_2, guider=guider)
@@ -223,6 +240,7 @@ def main():
         with run.phase("attach_unet"):
             result = enable_offload(
                 unet,
+                settings=settings,
                 component="unet",
                 profile_name=args.ddo_profile or "",
                 build_profile=args.build_ddo_profile,
@@ -315,7 +333,7 @@ def main():
         with run.phase("attach_vae"):
             # DDO resolves the component policy; the host only passes explicit overrides.
             vae_route = "diffusers_group_offload" if args.vae_leaf_offload else "none" if args.vae_resident else None
-            vae_result = attach(vae, "vae", preset=args.ddo_preset, route=vae_route)
+            vae_result = attach(vae, "vae", route=vae_route)
             metrics["executed_controls"] = {
                 "vae_offload": {
                     "diffusers_group_offload": "diffusers_leaf",
