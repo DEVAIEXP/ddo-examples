@@ -17,7 +17,7 @@ dependencies = [
     "pillow",
     "hf-xet",
     "sentencepiece",
-    "diffusers==0.41.0",
+    "diffusers==0.43.0",
     "diffusers-dynamic-offloader[vmm]==0.1.0rc5",
     "ddo-vmm-allocator==0.1.0rc5",
     "cuda-core==1.2.0",

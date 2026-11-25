@@ -66,7 +66,7 @@ dependencies. Editable installation is for development, not release validation.
 
 ## Dependencies and native builds
 
-The dependency constraints retain official Diffusers 0.41.0 and Torch 2.12.1+cu132.
+The dependency constraints retain official Diffusers 0.43.0 and Torch 2.12.1+cu132.
 `PYTHONPATH` adds source directories to Python's import search path.
 `DDO_VMM_LIBRARY_PATH` explicitly selects a native allocator library, overriding
 automatic discovery from the installed package. These overrides can be useful

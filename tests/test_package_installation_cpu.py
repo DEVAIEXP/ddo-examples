@@ -46,7 +46,7 @@ def test_default_sources_do_not_select_local_ddo():
 
 def test_constraints_preserve_core_versions_without_ddo_source_bindings():
     lines = (ROOT / "constraints.txt").read_text(encoding="utf-8").splitlines()
-    assert "diffusers==0.41.0" in lines
+    assert "diffusers==0.43.0" in lines
     assert "torch==2.12.1+cu132" in lines
     assert "sdnq==0.2.7" in lines
     assert "torchaudio==2.11.0+cpu ; sys_platform == 'linux'" in lines
