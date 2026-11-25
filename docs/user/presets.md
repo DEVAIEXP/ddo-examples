@@ -22,6 +22,7 @@ need a compatible loading route and backend forward.
 | `--ddo-backend linear --ddo-preset warm_process` | `warm_process` | `linear_runtime` | Repeated use in a persistent process; compare two-generation workloads separately |
 | `--ddo-backend vmm --ddo-preset auto` | `vmm_fast` | `vmm_fast_runtime` | VMM Fast; requires a compatible native package |
 | `--ddo-backend vmm --ddo-preset nvme_baseline` | `nvme_baseline` | `vmm_runtime` | Experimental NVMe-backed alternative; may be discontinued in future releases |
+| `--ddo-backend linear --ddo-preset off` (where supported) | `off` | None: official resident | No offload: each component moves whole to the GPU, as with plain Diffusers; use it when the workload fits |
 
 `auto` depends on the backend: it selects `one_shot_fast` with `linear` and
 VMM Fast (`vmm_fast`) with `vmm`. The benchmarks use the resolved preset name.
@@ -33,8 +34,13 @@ To reproduce a VMM Fast row, pass `--ddo-backend vmm --ddo-preset auto`;
 With the linear backend, `--ddo-preset diffusers_offload_compat` selects
 Diffusers block group offload and `--ddo-preset diffusers_leaf_offload_compat`
 selects Diffusers leaf group offload. Both preserve Diffusers hooks and forwards
-through plan mode. Where supported, `off` leaves placement to the caller without
-DDO hooks.
+through plan mode.
+
+`off` installs no DDO runtime, pinning or hooks. Where a runner supports it,
+each component moves whole to the execution device once, like official
+Diffusers without offload. Benchmark tables label this route
+`official-resident`, next to the `official-leaf` control. It is the fastest
+route only when the workload fits; choose it from the model's measurements.
 
 SDNQ has a dedicated runner: `--ddo-preset one_shot_fast` selects its packed
 `sdnq_runtime`, preserving the SDNQ forward with normal CUDA allocation. Use the
