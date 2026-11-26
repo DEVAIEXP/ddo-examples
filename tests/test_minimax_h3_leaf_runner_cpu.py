@@ -36,6 +36,7 @@ def test_defaults_follow_the_diffusers_recipes_base_example(runner):
     assert args.prompt.startswith("integrated_multimodal_description: ")
     assert "overall_soundscape: " in args.prompt and "non_diegetic_music: " in args.prompt
     assert args.record_stream is False and args.no_stream_offload is False
+    assert args.precompute_adaln is False  # the optimization is opt-in; the default is the baseline
 
 
 def test_each_component_has_its_own_load_attach_run_and_cleanup_phase():
@@ -43,7 +44,7 @@ def test_each_component_has_its_own_load_attach_run_and_cleanup_phase():
         "metadata",
         "load_text_encoder", "attach_text_encoder", "encode", "cleanup_text_encoder",
         "purge_before_transformer",
-        "load_transformer", "attach_transformer", "prepare", "denoise", "cleanup_transformer",
+        "load_transformer", "prepare", "precompute_adaln", "attach_transformer", "denoise", "cleanup_transformer",
         "load_vae", "attach_vae", "decode_video", "cleanup_vae",
         "load_audio_vae", "attach_audio_vae", "decode_audio", "cleanup_audio_vae",
         "save_video",

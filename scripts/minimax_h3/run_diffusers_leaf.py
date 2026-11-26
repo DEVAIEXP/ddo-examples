@@ -66,6 +66,10 @@ def parse_args(argv=None):
                              "default, like the other lab Leaf controls (streamed transfers only).")
     parser.add_argument("--no-stream-offload", action="store_true",
                         help="Use non-streamed Leaf for the text encoder and transformer.")
+    parser.add_argument("--precompute-adaln", action="store_true",
+                        help="Precompute every block's AdaLN modulation for the planned timesteps before denoising, "
+                             "so the loop never runs or offloads the AdaLN projections (exact; custom-block "
+                             "optimization, refs huggingface/diffusers#15302). Off by default: the baseline.")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/minimax_h3_diffusers_leaf")
     args = parse_common_arguments(parser, argv, canonical_video=True,
                                   purge_phases=("before_run", "before_transformer", "after_run"))
@@ -139,6 +143,7 @@ def main():
             "seed": args.seed,
             "dtype": "bfloat16",
         },
+        "model_optimizations": {"precompute_adaln": args.precompute_adaln},
         "diffusers_source": diffusers.__file__,
     }
 
@@ -195,9 +200,8 @@ def main():
             ).eval()
             scheduler = custom.MiniMaxH3Scheduler.from_pretrained(model, subfolder="scheduler", **loading)
             audio_scheduler = custom.MiniMaxH3Scheduler.from_pretrained(model, subfolder="audio_scheduler", **loading)
-        with run.phase("attach_transformer"):
-            attach_leaf(transformer, **offload)
         with run.phase("prepare"):
+            # Preparation needs only the schedulers; the transformer is attached afterwards.
             prepare = stage(custom.MiniMaxH3NoKeyframeAnchorsStep(), custom.MiniMaxH3PrepareLayoutStep(),
                             custom.MiniMaxH3PrepareLatentsStep(), custom.MiniMaxH3SetTimestepsStep())
             prepare.update_components(scheduler=scheduler, audio_scheduler=audio_scheduler)
@@ -215,6 +219,26 @@ def main():
                                        num_frames_actual=prepared.get("num_frames"),
                                        num_latent_frames=prepared.get("num_latent_frames"),
                                        num_audio_latents=prepared.get("num_audio_latents"))
+
+        if args.precompute_adaln:
+            with run.phase("precompute_adaln"):
+                # Every forward's distinct timesteps are known from the plan; the tables replace the AdaLN
+                # projections (about 13 B parameters) inside the loop.
+                plan_timesteps = [unique for unique, _ in prepared.get("row_timestep_plan")]
+                tables = transformer.precompute_adaln_modulation(plan_timesteps, device)
+                storages = {id(t.untyped_storage()): t.untyped_storage().nbytes()
+                            for per_key in transformer._adaln_modulation_cache.values()
+                            for per_block in per_key for t in per_block}
+                # The projections are no longer needed: remove them so nothing can read or offload them again.
+                released = transformer.release_adaln_projections()
+                metrics["adaln_precompute"] = {"timestep_sets": tables, "forwards": len(plan_timesteps),
+                                               "table_bytes": sum(storages.values()),
+                                               "released_parameters": released}
+
+        with run.phase("attach_transformer"):
+            # After any AdaLN precomputation: the offload hooks then never see the released projections, and the
+            # lazy-prefetching trace records only layers that every forward runs.
+            attach_leaf(transformer, **offload)
 
         with run.phase("denoise"):
             last_callback = time.perf_counter()
@@ -250,6 +274,7 @@ def main():
             metrics["denoise_progress_complete"] = len(metrics["denoise_callbacks"]) == metrics["executed_steps"]
             metrics["execution_timing"] = timer.snapshot(wait=args.ddo_gpu_timing)
         with run.phase("cleanup_transformer"):
+            transformer.clear_adaln_modulation()
             # Remove all state/component references, not just the module variable.
             del transformer, prepared, denoise, after_denoise, denoised, scheduler, audio_scheduler, result
             del encoded, timer, on_step
