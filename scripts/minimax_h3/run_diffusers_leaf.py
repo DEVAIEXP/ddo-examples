@@ -70,6 +70,16 @@ def parse_args(argv=None):
                         help="Precompute every block's AdaLN modulation for the planned timesteps before denoising, "
                              "so the loop never runs or offloads the AdaLN projections (exact; custom-block "
                              "optimization, refs huggingface/diffusers#15302). Off by default: the baseline.")
+    parser.add_argument("--adaln-table", type=Path,
+                        help="Saved AdaLN tables (safetensors); implies --precompute-adaln. A file matching this "
+                             "checkpoint, dtype, device and every forward's timesteps is loaded instead of reading "
+                             "the projections; otherwise the tables are computed and saved here.")
+    parser.add_argument("--truncate-text-encoder", action="store_true",
+                        help="Drop the Qwen3-VL layers after the one MiniMax-H3 reads (hidden_states[50] keeps 51 of "
+                             "64 layers); exact. Off by default: the baseline.")
+    parser.add_argument("--vae-stream", action="store_true",
+                        help="Streamed Leaf for the video VAE, like the text encoder and transformer; the default "
+                             "non-streamed VAE Leaf is the baseline.")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/minimax_h3_diffusers_leaf")
     args = parse_common_arguments(parser, argv, canonical_video=True,
                                   purge_phases=("before_run", "before_transformer", "after_run"))
@@ -79,6 +89,8 @@ def parse_args(argv=None):
         parser.error("--width and --height must be multiples of 32")
     # Diffusers accepts record_stream only together with streamed transfers.
     args.record_stream = args.record_stream and not args.no_stream_offload
+    if args.adaln_table is not None:
+        args.precompute_adaln = True
     return args
 
 
@@ -143,7 +155,10 @@ def main():
             "seed": args.seed,
             "dtype": "bfloat16",
         },
-        "model_optimizations": {"precompute_adaln": args.precompute_adaln},
+        "model_optimizations": {"precompute_adaln": args.precompute_adaln,
+                                "adaln_table": str(args.adaln_table) if args.adaln_table else None,
+                                "truncate_text_encoder": args.truncate_text_encoder,
+                                "vae_stream": args.vae_stream},
         "diffusers_source": diffusers.__file__,
     }
 
@@ -178,10 +193,18 @@ def main():
                 model, subfolder="text_encoder", torch_dtype=dtype, **loading,
             ).eval()
         with run.phase("attach_text_encoder"):
+            prompt_pipe = stage(custom.MiniMaxH3TextEncoderStep())
+            if args.truncate_text_encoder:
+                # Before the offload hooks, which would otherwise expect the removed layers.
+                removed = custom.truncate_text_encoder_layers(text_encoder, prompt_pipe.text_encoder_layer)
+                metrics["text_encoder_truncation"] = {
+                    "read_layer": prompt_pipe.text_encoder_layer,
+                    "kept_layers": len(text_encoder.model.language_model.layers),
+                    "removed_parameters": removed,
+                }
             # The block calls `text_encoder.model` for hidden_states[50]; the language-model
             # head is never used and stays on the CPU, as in the diffusers-recipes offload recipe.
             attach_leaf(text_encoder.model, **offload)
-            prompt_pipe = stage(custom.MiniMaxH3TextEncoderStep())
             prompt_pipe.update_components(text_encoder=text_encoder, tokenizer=tokenizer, processor=processor)
         with run.phase("encode"):
             encoded = prompt_pipe(prompt=args.prompt, output=["prompt_embeds", "text_token_tags"])
@@ -225,13 +248,29 @@ def main():
                 # Every forward's distinct timesteps are known from the plan; the tables replace the AdaLN
                 # projections (about 13 B parameters) inside the loop.
                 plan_timesteps = [unique for unique, _ in prepared.get("row_timestep_plan")]
-                tables = transformer.precompute_adaln_modulation(plan_timesteps, device)
+                # Everything a saved table must match besides the timesteps it records itself.
+                identity = {"model": model,
+                            "revision": model_root.name if model_root.parent.name == "snapshots" else None,
+                            "dtype": "bfloat16", "device": torch.cuda.get_device_name(torch.device(device)),
+                            "torch": torch.__version__, "cuda": torch.version.cuda}
+                table_action = "computed"
+                if args.adaln_table is not None and args.adaln_table.is_file() and transformer.load_adaln_modulation(
+                        args.adaln_table, identity, plan_timesteps, device):
+                    table_action = "loaded"
+                    tables = len(transformer._adaln_modulation_cache)
+                else:
+                    tables = transformer.precompute_adaln_modulation(plan_timesteps, device)
+                    if args.adaln_table is not None:
+                        args.adaln_table.parent.mkdir(parents=True, exist_ok=True)
+                        transformer.save_adaln_modulation(args.adaln_table, identity)
+                        table_action = "computed_and_saved"
                 storages = {id(t.untyped_storage()): t.untyped_storage().nbytes()
                             for per_key in transformer._adaln_modulation_cache.values()
                             for per_block in per_key for t in per_block}
                 # The projections are no longer needed: remove them so nothing can read or offload them again.
                 released = transformer.release_adaln_projections()
-                metrics["adaln_precompute"] = {"timestep_sets": tables, "forwards": len(plan_timesteps),
+                metrics["adaln_precompute"] = {"table_action": table_action, "identity": identity,
+                                               "timestep_sets": tables, "forwards": len(plan_timesteps),
                                                "table_bytes": sum(storages.values()),
                                                "released_parameters": released}
 
@@ -287,8 +326,11 @@ def main():
                                                                 **loading).eval()
         with run.phase("attach_vae"):
             # The 2.6 B-parameter video VAE does not fit an 8 GiB card with its activations.
-            attach_leaf(vae, offload_type="leaf_level", use_stream=False)
-            metrics["vae_decode_route"] = "diffusers_leaf"
+            if args.vae_stream:
+                attach_leaf(vae, **offload)
+            else:
+                attach_leaf(vae, offload_type="leaf_level", use_stream=False)
+            metrics["vae_decode_route"] = "diffusers_leaf_stream" if args.vae_stream else "diffusers_leaf"
             decode_video = stage(custom.MiniMaxH3VideoDecodeStep())
             decode_video.update_components(vae=vae)
         with run.phase("decode_video"):

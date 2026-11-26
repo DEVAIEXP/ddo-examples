@@ -36,7 +36,13 @@ def test_defaults_follow_the_diffusers_recipes_base_example(runner):
     assert args.prompt.startswith("integrated_multimodal_description: ")
     assert "overall_soundscape: " in args.prompt and "non_diegetic_music: " in args.prompt
     assert args.record_stream is False and args.no_stream_offload is False
-    assert args.precompute_adaln is False  # the optimization is opt-in; the default is the baseline
+    # Every optimization is opt-in; the default run is the baseline.
+    assert not (args.precompute_adaln or args.truncate_text_encoder or args.vae_stream) and args.adaln_table is None
+
+
+def test_a_saved_adaln_table_implies_precomputation(runner, tmp_path):
+    args = runner.parse_args(["--adaln-table", str(tmp_path / "t.safetensors")])
+    assert args.precompute_adaln and args.adaln_table == tmp_path / "t.safetensors"
 
 
 def test_each_component_has_its_own_load_attach_run_and_cleanup_phase():

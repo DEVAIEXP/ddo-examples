@@ -156,3 +156,30 @@ def test_precompute_leaves_the_time_embedder_in_place(transformer_module):
     before = {name: p.data_ptr() for name, p in model.time_embedder.named_parameters()}
     model.precompute_adaln_modulation([torch.tensor([0.25, 0.75])], "cpu")
     assert {name: p.data_ptr() for name, p in model.time_embedder.named_parameters()} == before
+
+
+def test_saved_table_reloads_bitwise_and_refuses_any_mismatch(transformer_module, tmp_path):
+    import torch
+
+    timestep = torch.tensor([0.25, 0.75])
+    identity = {"revision": "abc", "dtype": "float32", "device": "cpu"}
+    source = tiny_model(transformer_module)
+    with torch.no_grad():
+        expected = source(**packed_inputs(timestep))
+    source.precompute_adaln_modulation([timestep, torch.tensor([0.5, 0.9])], "cpu")
+    path = tmp_path / "adaln.safetensors"
+    assert source.save_adaln_modulation(path, identity) > 0
+
+    fresh = tiny_model(transformer_module)
+    assert not fresh.load_adaln_modulation(path, {**identity, "revision": "other"}, [timestep], "cpu")
+    assert not fresh.load_adaln_modulation(path, identity, [torch.tensor([0.3, 0.75])], "cpu")
+    assert fresh._adaln_modulation_cache is None
+    assert fresh.load_adaln_modulation(path, identity, [timestep], "cpu")
+    fresh.release_adaln_projections()  # the projections were never needed
+    with torch.no_grad():
+        assert all(torch.equal(a, b) for a, b in zip(fresh(**packed_inputs(timestep)), expected))
+
+    fresh.ADALN_TABLE_FORMAT = 99
+    reloaded = tiny_model(transformer_module)
+    reloaded.ADALN_TABLE_FORMAT = 99
+    assert not reloaded.load_adaln_modulation(path, identity, [timestep], "cpu")
