@@ -1,8 +1,9 @@
-"""The split MiniMax-H3 checkpoint (transformer without AdaLN + separate projections) is exact (CPU only).
+"""MiniMax-H3 inference without the AdaLN projections, from the unchanged checkpoint, is exact (CPU only).
 
-A tiny original-format checkpoint is written, split with the custom-block repository's `tools/split_checkpoint.py`,
-and reloaded: no load warnings, no AdaLN tensor in the split transformer, and forwards with tables precomputed from
-the separate projections are bitwise identical to the original model's.
+A tiny original-format checkpoint is written once and read two ways: `MiniMaxH3SplitAdaLNTransformer3DModel` loads
+it without `adaln_proj`, and `MiniMaxH3AdaLNProjections` loads only the AdaLN tensors from the same folder. Neither
+load warns, and forwards with tables precomputed from the projections are bitwise identical to the original model's.
+The text encoder is cut by the custom-block repository's `tools/cut_text_encoder.py`.
 """
 
 import importlib
@@ -16,22 +17,26 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 BLOCKS = ROOT / "modular_diffusers" / "custom_blocks" / "minimax_h3"
 
-pytestmark = pytest.mark.skipif(not (BLOCKS / "tools" / "split_checkpoint.py").is_file(),
+pytestmark = pytest.mark.skipif(not (BLOCKS / "tools" / "cut_text_encoder.py").is_file(),
                                 reason="the ignored minimax_h3 custom-block clone is not present")
 
 
 @pytest.fixture
-def modules(monkeypatch):
+def transformer_module(monkeypatch):
     import torch
     from diffusers import ModularPipelineBlocks
 
     monkeypatch.setattr(torch.cuda, "_lazy_init", lambda *a, **k: pytest.fail("CPU tests must not initialize CUDA"))
     ModularPipelineBlocks.from_pretrained(str(BLOCKS), trust_remote_code=True)
-    transformer = importlib.import_module("diffusers_modules.local.transformer_minimax_h3")
-    spec = importlib.util.spec_from_file_location("minimax_split_checkpoint", BLOCKS / "tools" / "split_checkpoint.py")
+    return importlib.import_module("diffusers_modules.local.transformer_minimax_h3")
+
+
+@pytest.fixture
+def cut_tool():
+    spec = importlib.util.spec_from_file_location("minimax_cut_text_encoder", BLOCKS / "tools" / "cut_text_encoder.py")
     tool = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tool)
-    return transformer, tool
+    return tool
 
 
 def tiny_original(module):
@@ -66,58 +71,40 @@ def packed_inputs(timestep):
 
 
 @pytest.fixture
-def split(modules, tmp_path):
-    transformer_module, tool = modules
+def checkpoint(transformer_module, tmp_path):
     original = tiny_original(transformer_module)
-    source = tmp_path / "source"
-    original.save_pretrained(source / "transformer", max_shard_size="200KB")  # several shards, like the release
-    assert len(list((source / "transformer").glob("*.safetensors"))) > 1
-    output = tmp_path / "split"
-    assert tool.main(["--source", str(source), "--output", str(output), "--shard-size-gb", "0.0002"]) == 0
-    return transformer_module, original, output
+    folder = tmp_path / "transformer"
+    original.save_pretrained(folder, max_shard_size="200KB")  # several shards, like the release
+    assert len(list(folder.glob("*.safetensors"))) > 1
+    return original, folder
 
 
-def test_split_folders_hold_exactly_the_expected_tensors(split):
-    _, original, output = split
-    from safetensors import safe_open
+def warnings_of(caplog):
+    return [record.getMessage() for record in caplog.records if record.levelno >= logging.WARNING]
 
-    def keys(folder):
-        found = set()
-        for path in folder.glob("*.safetensors"):
-            with safe_open(str(path), framework="pt") as handle:
-                found |= set(handle.keys())
-        return found
 
+def test_both_parts_load_from_the_original_checkpoint_without_warnings(transformer_module, checkpoint, caplog):
+    original, folder = checkpoint
+    caplog.set_level(logging.WARNING)
+    model = transformer_module.MiniMaxH3SplitAdaLNTransformer3DModel.from_pretrained(folder)
+    projections = transformer_module.MiniMaxH3AdaLNProjections.from_pretrained(folder)
+    assert not warnings_of(caplog)
     every = set(original.state_dict())
     adaln = {key for key in every if ".adaln_proj." in key}
-    time_embedder = {key for key in every if key.startswith("time_embedder.")}
-    assert keys(output / "transformer") == every - adaln
-    assert keys(output / "transformer_adaln") == adaln | time_embedder
-    manifest = json.loads((output / "split_manifest.json").read_text())
-    assert manifest["components"]["transformer"]["verified"] and manifest["components"]["transformer_adaln"]["verified"]
-    assert all(len(record["sha256"]) == 64 for record in manifest["files"].values())
+    assert set(model.state_dict()) == every - adaln
+    assert set(projections.state_dict()) == adaln | {key for key in every if key.startswith("time_embedder.")}
+    projections.check_matches(model)
 
 
-def test_split_parts_load_without_warnings_or_adaln_tensors(split, caplog):
-    transformer_module, _, output = split
-    caplog.set_level(logging.WARNING)
-    model = transformer_module.MiniMaxH3SplitAdaLNTransformer3DModel.from_pretrained(output / "transformer")
-    projections = transformer_module.MiniMaxH3AdaLNProjections.from_pretrained(output / "transformer_adaln")
-    assert not [r for r in caplog.records if r.levelno >= logging.WARNING], [r.getMessage() for r in caplog.records]
-    assert all(block.adaln_proj is None for block in model.transformer_blocks)
-    assert not any(".adaln_proj." in name for name, _ in model.named_parameters())
-    assert type(model).__name__ == "MiniMaxH3SplitAdaLNTransformer3DModel" and projections.config.num_layers == 3
-
-
-def test_split_forward_is_bitwise_identical(split):
+def test_inference_without_adaln_is_bitwise_identical(transformer_module, checkpoint):
     import torch
 
-    transformer_module, original, output = split
+    original, folder = checkpoint
     timestep = torch.tensor([0.25, 0.75])
     with torch.no_grad():
         expected = original(**packed_inputs(timestep))
-    model = transformer_module.MiniMaxH3SplitAdaLNTransformer3DModel.from_pretrained(output / "transformer").eval()
-    projections = transformer_module.MiniMaxH3AdaLNProjections.from_pretrained(output / "transformer_adaln")
+    model = transformer_module.MiniMaxH3SplitAdaLNTransformer3DModel.from_pretrained(folder).eval()
+    projections = transformer_module.MiniMaxH3AdaLNProjections.from_pretrained(folder)
     with pytest.raises(ValueError, match="stores its AdaLN projections separately"):
         model.precompute_adaln_modulation([timestep], "cpu")
     model.precompute_adaln_modulation([timestep], "cpu", projections=projections)
@@ -125,29 +112,37 @@ def test_split_forward_is_bitwise_identical(split):
         assert all(torch.equal(a, b) for a, b in zip(model(**packed_inputs(timestep)), expected))
 
 
-def test_the_original_class_refuses_the_split_checkpoint(split):
-    transformer_module, _, output = split
-    config = json.loads((output / "transformer" / "config.json").read_text())
-    assert config["_class_name"] == "MiniMaxH3SplitAdaLNTransformer3DModel"
+def test_the_original_class_still_trains_from_the_same_checkpoint(transformer_module, checkpoint, caplog):
+    original, folder = checkpoint
+    caplog.set_level(logging.WARNING)
+    reloaded = transformer_module.MiniMaxH3Transformer3DModel.from_pretrained(folder)
+    assert not warnings_of(caplog)
+    assert all(block.adaln_proj is not None for block in reloaded.transformer_blocks)
+    assert set(reloaded.state_dict()) == set(original.state_dict())
 
 
-def test_the_tool_refuses_a_non_empty_output(modules, tmp_path):
-    transformer_module, tool = modules
-    source = tmp_path / "source"
-    tiny_original(transformer_module).save_pretrained(source / "transformer")
-    (tmp_path / "busy").mkdir()
-    (tmp_path / "busy" / "keep.txt").write_text("user file")
-    with pytest.raises(SystemExit):
-        tool.main(["--source", str(source), "--output", str(tmp_path / "busy")])
-    assert (tmp_path / "busy" / "keep.txt").read_text() == "user file"
+def test_missing_non_adaln_keys_are_still_reported(transformer_module, checkpoint, tmp_path, caplog):
+    """Silencing the AdaLN keys must not hide a genuinely incomplete checkpoint."""
+    from safetensors.torch import load_file, save_file
+
+    _, folder = checkpoint
+    damaged = tmp_path / "damaged"
+    damaged.mkdir()
+    (damaged / "config.json").write_text((folder / "config.json").read_text())
+    tensors = {}
+    for shard in folder.glob("*.safetensors"):
+        tensors.update(load_file(shard))
+    del tensors["proj_out.weight"]
+    save_file(tensors, damaged / "diffusion_pytorch_model.safetensors")
+    caplog.set_level(logging.WARNING)
+    transformer_module.MiniMaxH3SplitAdaLNTransformer3DModel.from_pretrained(damaged)
+    assert any("proj_out.weight" in message for message in warnings_of(caplog)), warnings_of(caplog)
 
 
-def test_cut_text_encoder_loads_without_warnings_and_is_exact(modules, tmp_path, caplog):
+def tiny_conditioner():
     import torch
     from transformers import Qwen3VLConfig, Qwen3VLForConditionalGeneration
-    from transformers.utils import logging as hf_logging
 
-    transformer_module, tool = modules
     torch.manual_seed(0)
     config = Qwen3VLConfig(
         text_config=dict(hidden_size=64, intermediate_size=128, num_hidden_layers=6, num_attention_heads=4,
@@ -157,14 +152,24 @@ def test_cut_text_encoder_loads_without_warnings_and_is_exact(modules, tmp_path,
                            deepstack_visual_indexes=[0]),
         tie_word_embeddings=False,
     )
-    encoder = Qwen3VLForConditionalGeneration(config).eval()
-    source = tmp_path / "source"
-    encoder.save_pretrained(source / "text_encoder", max_shard_size="300KB")
-    (source / "text_encoder" / "tokenizer_config.json").write_text("{}")
-    tiny_original(transformer_module).save_pretrained(source / "transformer")
-    output = tmp_path / "split"
-    assert tool.main(["--source", str(source), "--output", str(output), "--text-encoder", "--read-layer", "3"]) == 0
-    assert (output / "text_encoder" / "tokenizer_config.json").is_file()
+    return Qwen3VLForConditionalGeneration(config).eval()
+
+
+def test_cut_text_encoder_loads_without_warnings_and_is_exact(cut_tool, tmp_path, caplog):
+    import torch
+    from transformers import Qwen3VLForConditionalGeneration
+    from transformers.utils import logging as hf_logging
+
+    encoder = tiny_conditioner()
+    source = tmp_path / "text_encoder"
+    encoder.save_pretrained(source, max_shard_size="300KB")
+    (source / "tokenizer_config.json").write_text("{}")
+    output = tmp_path / "cut"
+    assert cut_tool.main(["--source", str(source), "--output", str(output), "--read-layer", "3",
+                          "--shard-size-gb", "0.0003"]) == 0
+    manifest = json.loads((output / "cut_manifest.json").read_text())
+    assert manifest["kept_decoder_layers"] == 4 and manifest["weights"]["verified"]
+    assert (output / "tokenizer_config.json").is_file()
 
     input_ids = torch.tensor([[3, 17, 42, 5, 99, 7, 11]])
     inputs = dict(input_ids=input_ids, attention_mask=torch.ones_like(input_ids),
@@ -173,8 +178,18 @@ def test_cut_text_encoder_loads_without_warnings_and_is_exact(modules, tmp_path,
         expected = encoder.model(**inputs).hidden_states[3]
     hf_logging.enable_propagation()
     caplog.set_level(logging.WARNING)
-    cut = Qwen3VLForConditionalGeneration.from_pretrained(output / "text_encoder").eval()
-    assert not [r for r in caplog.records if r.levelno >= logging.WARNING], [r.getMessage() for r in caplog.records]
+    cut = Qwen3VLForConditionalGeneration.from_pretrained(output).eval()
+    assert not warnings_of(caplog)
     assert len(cut.model.language_model.layers) == 4
     with torch.no_grad():
         assert torch.equal(cut.model(**inputs).hidden_states[3], expected)
+
+
+def test_the_cut_tool_refuses_a_non_empty_output(cut_tool, tmp_path):
+    source = tmp_path / "text_encoder"
+    tiny_conditioner().save_pretrained(source)
+    (tmp_path / "busy").mkdir()
+    (tmp_path / "busy" / "keep.txt").write_text("user file")
+    with pytest.raises(SystemExit):
+        cut_tool.main(["--source", str(source), "--output", str(tmp_path / "busy"), "--read-layer", "3"])
+    assert (tmp_path / "busy" / "keep.txt").read_text() == "user file"
