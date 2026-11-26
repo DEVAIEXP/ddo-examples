@@ -30,16 +30,25 @@ def names(params):
     return sorted(param.name for param in params if param.name)
 
 
+# The only local additions to the official workflows: the AdaLN preparation step (refs huggingface/diffusers#15302)
+# before the denoising loop, and its optional inputs. It is a no-op for the original transformer class by default.
+ADDED_STEPS = {"denoise.prepare_adaln"}
+ADDED_INPUTS = {"precompute_adaln", "adaln_table_path", "adaln_projections"}
+ADDED_OUTPUTS = {"adaln_preparation"}
+
+
 @pytest.mark.parametrize("workflow", ["t2va", "fl2va", "ref2va"])
 def test_local_workflows_match_the_official_blocks(blocks, workflow):
     from diffusers.modular_pipelines.minimax_h3.modular_blocks_minimax_h3 import MiniMaxH3Blocks
 
     local, official = blocks.get_workflow(workflow), MiniMaxH3Blocks().get_workflow(workflow)
     assert type(blocks).__module__ == "diffusers_modules.local.modular_blocks_minimax_h3"
-    assert list(local.sub_blocks) == list(official.sub_blocks)
+    local_steps = list(local.sub_blocks)
+    assert [step for step in local_steps if step not in ADDED_STEPS] == list(official.sub_blocks)
+    assert local_steps.index("denoise.prepare_adaln") == local_steps.index("denoise.denoise") - 1
     assert sorted(c.name for c in local.expected_components) == sorted(c.name for c in official.expected_components)
-    assert names(local.inputs) == names(official.inputs)
-    assert names(local.outputs) == names(official.outputs)
+    assert names(local.inputs) == sorted(set(names(official.inputs)) | ADDED_INPUTS)
+    assert names(local.outputs) == sorted(set(names(official.outputs)) | ADDED_OUTPUTS)
 
 
 def test_t2va_does_not_need_the_reference_partition(blocks):

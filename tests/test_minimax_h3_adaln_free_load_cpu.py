@@ -193,3 +193,90 @@ def test_the_cut_tool_refuses_a_non_empty_output(cut_tool, tmp_path):
     with pytest.raises(SystemExit):
         cut_tool.main(["--source", str(source), "--output", str(tmp_path / "busy"), "--read-layer", "3"])
     assert (tmp_path / "busy" / "keep.txt").read_text() == "user file"
+
+
+def prepare_pipeline(transformer_module, folder, cls):
+    from diffusers.modular_pipelines import ComponentSpec
+
+    blocks = importlib.import_module("diffusers_modules.local.denoise")
+    pipe = blocks.MiniMaxH3PrepareAdaLNStep().init_pipeline()
+    transformer = ComponentSpec(name="transformer", type_hint=cls, pretrained_model_name_or_path=str(folder)).load()
+    pipe.update_components(transformer=transformer.eval())
+    return pipe, transformer
+
+
+def plan(timestep):
+    import torch
+
+    return [(timestep, torch.tensor([0, 0, 0, 0, 0, 0, 0, 1, 1]))]
+
+
+def test_preparation_step_computes_saves_and_reloads_for_the_adaln_free_class(transformer_module, checkpoint, tmp_path):
+    import torch
+
+    original, folder = checkpoint
+    timestep = torch.tensor([0.25, 0.75])
+    with torch.no_grad():
+        expected = original(**packed_inputs(timestep))
+    table = tmp_path / "tables" / "adaln.safetensors"
+    split_cls = transformer_module.MiniMaxH3SplitAdaLNTransformer3DModel
+
+    pipe, first = prepare_pipeline(transformer_module, folder, split_cls)
+    report = pipe(row_timestep_plan=plan(timestep), adaln_table_path=str(table), output="adaln_preparation")
+    assert report["action"] == "computed_and_saved" and table.is_file() and report["released_parameters"] == 0
+    assert pipe(row_timestep_plan=plan(timestep), output="adaln_preparation")["action"] == "cached"
+
+    pipe, second = prepare_pipeline(transformer_module, folder, split_cls)
+    report = pipe(row_timestep_plan=plan(timestep), adaln_table_path=str(table), output="adaln_preparation")
+    assert report["action"] == "loaded"
+    with torch.no_grad():
+        assert all(torch.equal(a, b) for a, b in zip(second(**packed_inputs(timestep)), expected))
+
+
+def test_preparation_step_leaves_the_original_class_alone_unless_asked(transformer_module, checkpoint):
+    import torch
+
+    original, folder = checkpoint
+    timestep = torch.tensor([0.25, 0.75])
+    with torch.no_grad():
+        expected = original(**packed_inputs(timestep))
+    pipe, model = prepare_pipeline(transformer_module, folder, transformer_module.MiniMaxH3Transformer3DModel)
+    assert pipe(row_timestep_plan=plan(timestep), output="adaln_preparation")["action"] == "disabled"
+    assert model._adaln_modulation_cache is None and all(b.adaln_proj is not None for b in model.transformer_blocks)
+    report = pipe(row_timestep_plan=plan(timestep), precompute_adaln=True, output="adaln_preparation")
+    assert report["action"] == "computed" and report["released_parameters"] > 0
+    with torch.no_grad():
+        assert all(torch.equal(a, b) for a, b in zip(model(**packed_inputs(timestep)), expected))
+
+
+def test_table_identity_differs_between_partitions(transformer_module, checkpoint):
+    import torch
+
+    blocks = importlib.import_module("diffusers_modules.local.denoise")
+    original, _ = checkpoint
+    other = tiny_original(transformer_module)
+    torch.nn.init.normal_(other.norm_out.linear.bias)
+    identity = blocks.MiniMaxH3PrepareAdaLNStep.table_identity
+    assert identity(original, torch.device("cpu")) == identity(tiny_original(transformer_module), torch.device("cpu"))
+    assert identity(original, torch.device("cpu"))["weights_fingerprint"] != identity(other, torch.device("cpu"))[
+        "weights_fingerprint"]
+
+
+def test_streaming_reader_matches_the_original_class_and_hands_out_one_block_at_a_time(transformer_module, checkpoint):
+    import torch
+
+    original, folder = checkpoint
+    reader = transformer_module.MiniMaxH3AdaLNCheckpointReader.from_pretrained(folder, subfolder=None)
+    seen = []
+    for weight, bias in reader.iter_block_projections():
+        seen.append((weight.shape, bias.shape))
+    assert len(seen) == 3
+    timestep = torch.tensor([0.25, 0.75])
+    model = transformer_module.MiniMaxH3SplitAdaLNTransformer3DModel.from_pretrained(folder).eval()
+    model.precompute_adaln_modulation([timestep], "cpu", projections=reader)
+    original.precompute_adaln_modulation([timestep], "cpu")
+    key = model._adaln_cache_key(timestep)
+    assert all(torch.equal(a, b) for block_a, block_b in zip(model._adaln_modulation_cache[key],
+                                                              original._adaln_modulation_cache[key])
+               for a, b in zip(block_a, block_b))
+    original.clear_adaln_modulation()

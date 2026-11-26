@@ -141,10 +141,15 @@ def test_released_projections_keep_cached_forwards_exact_and_refuse_everything_e
 def test_precompute_refuses_models_that_already_carry_offload_hooks(transformer_module):
     """Hooks that trace execution order would expect the adaln_proj layers a cached forward never runs."""
     import torch
-    from diffusers.hooks import HookRegistry
+    from diffusers.hooks import HookRegistry, ModelHook
 
     model = tiny_model(transformer_module)
-    HookRegistry.check_if_exists_or_initialize(model.transformer_blocks[0].adaln_proj.linear)
+    # An empty registry (left behind by a pipeline resolving its execution device) is not a hook.
+    HookRegistry.check_if_exists_or_initialize(model)
+    model.precompute_adaln_modulation([torch.tensor([0.25, 0.75])], "cpu")
+    model.clear_adaln_modulation()
+    registry = HookRegistry.check_if_exists_or_initialize(model.transformer_blocks[0].adaln_proj.linear)
+    registry.register_hook(ModelHook(), "offload")
     with pytest.raises(ValueError, match="before attaching offload hooks"):
         model.precompute_adaln_modulation([torch.tensor([0.25, 0.75])], "cpu")
 

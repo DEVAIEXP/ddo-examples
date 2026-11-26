@@ -66,17 +66,20 @@ def parse_args(argv=None):
                              "default, like the other lab Leaf controls (streamed transfers only).")
     parser.add_argument("--no-stream-offload", action="store_true",
                         help="Use non-streamed Leaf for the text encoder and transformer.")
+    parser.add_argument("--text-encoder-path", type=Path,
+                        help="Folder of a text encoder to load instead of the model's text_encoder/, such as the "
+                             "cut checkpoint written by the custom blocks' tools/cut_text_encoder.py.")
     parser.add_argument("--precompute-adaln", action="store_true",
-                        help="Precompute every block's AdaLN modulation for the planned timesteps before denoising, "
-                             "so the loop never runs or offloads the AdaLN projections (exact; custom-block "
-                             "optimization, refs huggingface/diffusers#15302). Off by default: the baseline.")
+                        help="Let the custom blocks' AdaLN preparation step precompute the modulation tables and "
+                             "release the projections of the original transformer class (exact; refs "
+                             "huggingface/diffusers#15302). Off by default: the baseline.")
+    parser.add_argument("--adaln-free-transformer", action="store_true",
+                        help="Load the original transformer checkpoint with the custom blocks' "
+                             "MiniMaxH3SplitAdaLNTransformer3DModel, which never reads the AdaLN projections; the "
+                             "preparation step then always provides the tables (exact).")
     parser.add_argument("--adaln-table", type=Path,
-                        help="Saved AdaLN tables (safetensors); implies --precompute-adaln. A file matching this "
-                             "checkpoint, dtype, device and every forward's timesteps is loaded instead of reading "
-                             "the projections; otherwise the tables are computed and saved here.")
-    parser.add_argument("--truncate-text-encoder", action="store_true",
-                        help="Drop the Qwen3-VL layers after the one MiniMax-H3 reads (hidden_states[50] keeps 51 of "
-                             "64 layers); exact. Off by default: the baseline.")
+                        help="Saved AdaLN tables (safetensors) for the preparation step: loaded when they match, "
+                             "otherwise computed and saved here. Implies --precompute-adaln for the original class.")
     parser.add_argument("--vae-stream", action="store_true",
                         help="Streamed Leaf for the video VAE, like the text encoder and transformer; the default "
                              "non-streamed VAE Leaf is the baseline.")
@@ -95,7 +98,7 @@ def parse_args(argv=None):
         parser.error("--width and --height must be multiples of 32")
     # Diffusers accepts record_stream only together with streamed transfers.
     args.record_stream = args.record_stream and not args.no_stream_offload
-    if args.adaln_table is not None:
+    if args.adaln_table is not None and not args.adaln_free_transformer:
         args.precompute_adaln = True
     if args.vae_resident_decoder and args.vae_stream:
         parser.error("--vae-resident-decoder replaces the VAE Leaf; it cannot be combined with --vae-stream.")
@@ -107,7 +110,7 @@ def main():
     import diffusers
     import torch
     from diffusers.hooks.group_offloading import apply_group_offloading
-    from diffusers.modular_pipelines import SequentialPipelineBlocks
+    from diffusers.modular_pipelines import ComponentSpec, SequentialPipelineBlocks
     from diffusers.utils.export_utils import encode_video
     from diffusers_dynamic_offloader.timing import DynamicOffloadExecutionTimer
     from huggingface_hub import snapshot_download
@@ -164,8 +167,9 @@ def main():
             "dtype": "bfloat16",
         },
         "model_optimizations": {"precompute_adaln": args.precompute_adaln,
+                                "adaln_free_transformer": args.adaln_free_transformer,
                                 "adaln_table": str(args.adaln_table) if args.adaln_table else None,
-                                "truncate_text_encoder": args.truncate_text_encoder,
+                                "text_encoder_path": str(args.text_encoder_path) if args.text_encoder_path else None,
                                 "vae_stream": args.vae_stream,
                                 "vae_offload_decoded_chunks": args.vae_offload_decoded_chunks,
                                 "vae_resident_decoder": args.vae_resident_decoder},
@@ -199,19 +203,15 @@ def main():
                 processor = Qwen3VLProcessor.from_pretrained(model_root / "processor")
 
         with run.phase("load_text_encoder"):
+            encoder_source = ({"pretrained_model_name_or_path": args.text_encoder_path}
+                              if args.text_encoder_path else
+                              {"pretrained_model_name_or_path": model, "subfolder": "text_encoder"})
             text_encoder = Qwen3VLForConditionalGeneration.from_pretrained(
-                model, subfolder="text_encoder", torch_dtype=dtype, **loading,
+                **encoder_source, torch_dtype=dtype, **loading,
             ).eval()
+            metrics["text_encoder_layers"] = len(text_encoder.model.language_model.layers)
         with run.phase("attach_text_encoder"):
             prompt_pipe = stage(custom.MiniMaxH3TextEncoderStep())
-            if args.truncate_text_encoder:
-                # Before the offload hooks, which would otherwise expect the removed layers.
-                removed = custom.truncate_text_encoder_layers(text_encoder, prompt_pipe.text_encoder_layer)
-                metrics["text_encoder_truncation"] = {
-                    "read_layer": prompt_pipe.text_encoder_layer,
-                    "kept_layers": len(text_encoder.model.language_model.layers),
-                    "removed_parameters": removed,
-                }
             # The block calls `text_encoder.model` for hidden_states[50]; the language-model
             # head is never used and stays on the CPU, as in the diffusers-recipes offload recipe.
             attach_leaf(text_encoder.model, **offload)
@@ -228,9 +228,14 @@ def main():
             run.purge_before_transformer()
 
         with run.phase("load_transformer"):
-            transformer = custom.MiniMaxH3Transformer3DModel.from_pretrained(
-                model, subfolder="transformer", torch_dtype=dtype, low_cpu_mem_usage=True, **loading,
-            ).eval()
+            # Loaded through a ComponentSpec, so the pipeline records where it came from and the AdaLN preparation
+            # step can read the projections from the same checkpoint when it has to build a table.
+            transformer_class = (custom.MiniMaxH3SplitAdaLNTransformer3DModel if args.adaln_free_transformer
+                                 else custom.MiniMaxH3Transformer3DModel)
+            transformer = ComponentSpec(name="transformer", type_hint=transformer_class,
+                                        pretrained_model_name_or_path=model, subfolder="transformer").load(
+                dtype=dtype, low_cpu_mem_usage=True, **loading).eval()
+            metrics["transformer_class"] = type(transformer).__name__
             scheduler = custom.MiniMaxH3Scheduler.from_pretrained(model, subfolder="scheduler", **loading)
             audio_scheduler = custom.MiniMaxH3Scheduler.from_pretrained(model, subfolder="audio_scheduler", **loading)
         with run.phase("prepare"):
@@ -253,36 +258,19 @@ def main():
                                        num_latent_frames=prepared.get("num_latent_frames"),
                                        num_audio_latents=prepared.get("num_audio_latents"))
 
-        if args.precompute_adaln:
+        if args.precompute_adaln or args.adaln_free_transformer:
             with run.phase("precompute_adaln"):
-                # Every forward's distinct timesteps are known from the plan; the tables replace the AdaLN
-                # projections (about 13 B parameters) inside the loop.
-                plan_timesteps = [unique for unique, _ in prepared.get("row_timestep_plan")]
-                # Everything a saved table must match besides the timesteps it records itself.
-                identity = {"model": model,
-                            "revision": model_root.name if model_root.parent.name == "snapshots" else None,
-                            "dtype": "bfloat16", "device": torch.cuda.get_device_name(torch.device(device)),
-                            "torch": torch.__version__, "cuda": torch.version.cuda}
-                table_action = "computed"
-                if args.adaln_table is not None and args.adaln_table.is_file() and transformer.load_adaln_modulation(
-                        args.adaln_table, identity, plan_timesteps, device):
-                    table_action = "loaded"
-                    tables = len(transformer._adaln_modulation_cache)
-                else:
-                    tables = transformer.precompute_adaln_modulation(plan_timesteps, device)
-                    if args.adaln_table is not None:
-                        args.adaln_table.parent.mkdir(parents=True, exist_ok=True)
-                        transformer.save_adaln_modulation(args.adaln_table, identity)
-                        table_action = "computed_and_saved"
-                storages = {id(t.untyped_storage()): t.untyped_storage().nbytes()
-                            for per_key in transformer._adaln_modulation_cache.values()
-                            for per_block in per_key for t in per_block}
-                # The projections are no longer needed: remove them so nothing can read or offload them again.
-                released = transformer.release_adaln_projections()
-                metrics["adaln_precompute"] = {"table_action": table_action, "identity": identity,
-                                               "timestep_sets": tables, "forwards": len(plan_timesteps),
-                                               "table_bytes": sum(storages.values()),
-                                               "released_parameters": released}
+                # The custom blocks' preparation step: load matching saved tables, or compute them (reading the
+                # projections from the transformer's checkpoint for the AdaLN-free class) and optionally save them.
+                # Before the offload hooks, which the original class's projections would otherwise confuse.
+                prepare_adaln = stage(custom.MiniMaxH3PrepareAdaLNStep())
+                prepare_adaln.update_components(transformer=transformer)
+                metrics["adaln_precompute"] = prepare_adaln(
+                    state=prepared, precompute_adaln=args.precompute_adaln,
+                    adaln_table_path=str(args.adaln_table) if args.adaln_table else None,
+                    output="adaln_preparation")
+                metrics["adaln_precompute"]["forwards"] = len(prepared.get("row_timestep_plan"))
+                del prepare_adaln
 
         with run.phase("attach_transformer"):
             # After any AdaLN precomputation: the offload hooks then never see the released projections, and the
