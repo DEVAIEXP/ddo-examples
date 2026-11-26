@@ -25,6 +25,7 @@ to use the default weight files, and `--local-files-only` for offline runs.
 | --- | --- |
 | `run_diffusers_leaf.py` | Staged text-to-image control with official Diffusers leaf offload, or fully on the GPU |
 | `run_dynamic_modular.py` | Staged text-to-image with DDO linear offload |
+| `run_dynamic_modular_vmm.py` | Staged text-to-image with the native DDO VMM Fast runtime |
 
 ## Staged control
 
@@ -105,4 +106,27 @@ decoding.
 ```powershell
 python -B scripts/sdxl/run_dynamic_modular.py --help
 python -B scripts/sdxl/run_dynamic_modular.py --steps 30 --guidance-scale 7.5 --seed 42
+```
+
+## Native VMM runner
+
+`run_dynamic_modular_vmm.py` runs the same stages with `--ddo-backend vmm
+--ddo-preset auto` only. The UNet is loaded with DDO's weight-aware loader and
+attached on the native VMM Fast runtime with whole-component ownership, so the
+native arena owns every UNet parameter, dense convolutions included. Native
+transport reads the stored checkpoint bytes, so the checkpoint files must be in
+the compute dtype: the default BF16 repository qualifies, the float16 variant of
+the original release needs `--model-variant fp16 --dtype float16`. Both text
+encoders use official leaf offload through DDO and the VAE is resident. The
+allocator bootstrap runs before any CUDA-owning import.
+
+`--ddo-profile NAME` selects a VMM residency profile for the UNet; `auto` derives
+the name from the shape, precision and guidance scale. `--build-ddo-profile`
+measures it with a short denoise and stops before decoding. Without a profile or
+an explicit `--ddo-vmm-resident-weight-budget-gb`, DDO uses the component's
+structural floor.
+
+```powershell
+python -B scripts/sdxl/run_dynamic_modular_vmm.py --help
+python -B scripts/sdxl/run_dynamic_modular_vmm.py --steps 30 --guidance-scale 7.5 --seed 42
 ```
