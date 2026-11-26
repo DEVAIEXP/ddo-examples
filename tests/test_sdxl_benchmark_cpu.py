@@ -17,7 +17,7 @@ def selection(case=None, family="runtime", platform="windows"):
                               checkpoint=None, custom_blocks=None, nvme_resident_gib=1.5)
 
 
-def test_plan_lists_the_three_windows_runtime_cases():
+def test_plan_lists_the_windows_runtime_cases():
     plan = suite.build_plan(selection())
     assert tuple(plan["cases"]) == suite.SDXL_RUNTIME
     assert plan["custom_blocks"] is None and plan["checkpoint_revision"] == suite.RECIPES["sdxl"]["snapshot"]
@@ -25,6 +25,11 @@ def test_plan_lists_the_three_windows_runtime_cases():
     one_shot = plan["cases"]["one-shot-fast"]
     assert [stage["name"] for stage in one_shot["stages"]] == ["profile-1", "measure"]
     assert one_shot["profile"] == "sdxl-1024x1024-30steps-one-shot-fast"
+    fast = plan["cases"]["vmm-fast"]
+    assert [stage["name"] for stage in fast["stages"]] == ["profile-1", "profile-2", "measure"]
+    assert fast["dispatcher"] and fast["routes"]["transformer"] == "vmm_fast_runtime"
+    builds = [stage["command"] for stage in fast["stages"][:2]]
+    assert all(command[command.index("--steps") + 1] == "3" and "--build-ddo-profile" in command for command in builds)
     assert [stage["name"] for stage in plan["cases"]["official-resident"]["stages"]] == ["measure"]
     for family, platform in (("attention", "windows"), ("runtime", "linux")):
         with pytest.raises(ValueError, match="Windows runtime"):
@@ -45,19 +50,34 @@ def test_commands_match_the_sdxl_runner_parsers(case_name, monkeypatch, tmp_path
     for stage in case["stages"]:
         command = stage["command"]
         runner = Path(command[3]).relative_to(suite.ROOT).with_suffix("")
-        module = importlib.import_module(".".join(runner.parts))
+        name = ".".join(runner.parts)
+        # --help keeps the VMM runner's import-time bootstrap from relaunching the test process.
+        monkeypatch.setattr(sys, "argv", [command[3], "--help"])
+        sys.modules.pop(name, None)
+        module = importlib.import_module(name)
         parsed = module.parse_args(command[4:] + ["--output-dir", "unused"])
-        assert (parsed.width, parsed.height, parsed.steps, parsed.seed) == (1024, 1024, 30, 42)
+        expected_steps = 3 if case_name == "vmm-fast" and stage["name"].startswith("profile-") else 30
+        assert (parsed.width, parsed.height, parsed.steps, parsed.seed) == (1024, 1024, expected_steps, 42)
         assert parsed.guidance_scale == 7.5 and parsed.dtype == "bfloat16" and parsed.model_variant is None
         assert parsed.negative_prompt == recipe["negative_prompt"] and parsed.local_files_only
         assert not any(getattr(parsed, name, False) for name in ("purge_before_run", "purge_after_run"))
         assert parsed.purge_before_transformer is False
-        if case_name != "official-leaf":
+        if case_name in ("official-resident", "one-shot-fast"):
             assert parsed.vae_resident and parsed.purge_after_text_encoder is False
             assert parsed.ddo_preset == case["preset"]
+        if case_name == "vmm-fast":
+            assert (parsed.ddo_backend, parsed.ddo_preset) == ("vmm", "auto")
+            assert parsed.purge_after_text_encoder is False and not parsed.ddo_vmm_execution_backing_reclaim
+            assert (parsed.ddo_vmm_source_cache_gb, parsed.ddo_vmm_source_registered_gb) == (6, 6)
+            assert parsed.text_encoder_native_vmm and parsed.vae_vmm_offload
+            assert parsed.vae_vmm_resident_weight_budget_gb == 0.5
+            assert parsed.ddo_profile == case["profile"]
         if case_name == "one-shot-fast":
             assert parsed.ddo_profile == case["profile"]
             assert parsed.build_ddo_profile is (stage["name"] == "profile-1")
+        if case_name.startswith("official-leaf"):
+            assert parsed.record_stream is (case_name == "official-leaf-record-stream")
+            assert case["record_stream"] is parsed.record_stream
 
 
 def phase_rows(*names):
@@ -94,6 +114,29 @@ def test_verifier_accepts_each_route_and_rejects_a_mismatched_one(tmp_path):
 
     write_report(tmp_path, offload={"offload_type": "leaf_level", "use_stream": True, "record_stream": False})
     assert len(suite.verify_stage(recipe, cases["official-leaf"], "measure", tmp_path, tmp_path)) == 2
+    with pytest.raises(ValueError, match="record_stream=True"):
+        suite.verify_stage(recipe, cases["official-leaf-record-stream"], "measure", tmp_path, tmp_path)
+    write_report(tmp_path, offload={"offload_type": "leaf_level", "use_stream": True, "record_stream": True})
+    assert len(suite.verify_stage(recipe, cases["official-leaf-record-stream"], "measure", tmp_path, tmp_path)) == 2
+    with pytest.raises(ValueError, match="record_stream=False"):
+        suite.verify_stage(recipe, cases["official-leaf"], "measure", tmp_path, tmp_path)
+
+    native_component = {"route": "dynamic_offload", "configuration": {"dynamic_offload_execution_mode": "vmm_fast_runtime"}}
+    native = {"unet": {**native_component, "runtime": {"vmm": {"fast_source_cache_source_dispatcher_enabled": 1}}},
+              "text_encoder": native_component, "text_encoder_2": native_component, "vae": native_component}
+    write_report(tmp_path, dynamic_offload_reports=native, ddo_profile={"status": "applied"},
+                 vae_decode_route="dynamic_offload")
+    assert len(suite.verify_stage(recipe, cases["vmm-fast"], "measure", tmp_path, tmp_path)) == 2
+    leaf_encoder = {**native, "text_encoder_2": {"route": "diffusers_group_offload", "configuration": {}}}
+    write_report(tmp_path, dynamic_offload_reports=leaf_encoder, ddo_profile={"status": "applied"},
+                 vae_decode_route="dynamic_offload")
+    with pytest.raises(ValueError, match="text_encoder_2"):
+        suite.verify_stage(recipe, cases["vmm-fast"], "measure", tmp_path, tmp_path)
+    native["unet"]["runtime"]["vmm"]["fast_source_cache_source_dispatcher_enabled"] = 0
+    write_report(tmp_path, dynamic_offload_reports=native, ddo_profile={"status": "applied"},
+                 vae_decode_route="dynamic_offload")
+    with pytest.raises(ValueError, match="dispatcher"):
+        suite.verify_stage(recipe, cases["vmm-fast"], "measure", tmp_path, tmp_path)
 
 
 def test_cli_rejects_sdxl_overrides(monkeypatch):

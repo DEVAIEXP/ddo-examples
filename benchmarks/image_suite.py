@@ -51,7 +51,7 @@ RECIPES = {
 }
 # Recipes that run custom blocks and share the LTX/Qwen runtime, attention and component families.
 CUSTOM_BLOCK_RECIPES = ("ltx23-image", "qwen-image21")
-SDXL_RUNTIME = ("official-resident", "official-leaf", "one-shot-fast")
+SDXL_RUNTIME = ("official-resident", "official-leaf", "official-leaf-record-stream", "one-shot-fast", "vmm-fast")
 
 
 def read_json(path):
@@ -113,6 +113,8 @@ def describe_case(case):
         backend = value("--ddo-backend")
         parts = [f"{backend} / {case['preset']}" if backend else f"preset {case['preset']}",
                  f"transformer {routes.get('transformer')}"]
+    if "--record-stream" in command:
+        parts.append("record_stream")
     if case.get("sdnq_checkpoint"):
         parts.append("saved SDNQ INT4")
     if "--transformer-fp8-weight-only" in command:
@@ -204,9 +206,11 @@ def build_sdxl_plan(args):
         cases = (args.case,)
     plans = {}
     for case in cases:
-        leaf = case == "official-leaf"
+        leaf = case in ("official-leaf", "official-leaf-record-stream")
+        record_stream = case == "official-leaf-record-stream"
         resident = case == "official-resident"
-        runner = "run_diffusers_leaf" if leaf else "run_dynamic_modular"
+        fast = case == "vmm-fast"
+        runner = "run_diffusers_leaf" if leaf else "run_dynamic_modular" + ("_vmm" if fast else "")
         command = [
             sys.executable, "-B", "-u", str(ROOT / "scripts" / recipe["folder"] / (runner + ".py")),
             "--model-path", str(checkpoint), "--model-variant", "none", "--dtype", "bfloat16",
@@ -217,22 +221,41 @@ def build_sdxl_plan(args):
             "--no-purge-before-run", "--no-purge-before-transformer", "--no-purge-after-run",
         ]
         profile = None
-        if not leaf:
+        if record_stream:
+            # Same streamed official Leaf control, with Diffusers record_stream opted in.
+            command.append("--record-stream")
+        if fast:
+            # Native UNet, text encoders and VAE, each with whole-component ownership and its
+            # own ceiling (encoders default to native); sources of the whole UNet stay retained.
+            command += ["--ddo-backend", "vmm", "--ddo-preset", "auto", "--no-purge-after-text-encoder",
+                        "--no-ddo-vmm-execution-backing-reclaim", "--ddo-vmm-total-staging-gb", "0.625",
+                        "--ddo-vmm-source-cache-gb", "6", "--ddo-vmm-source-registered-gb", "6",
+                        "--text-encoder-native-vmm", "--vae-vmm-offload",
+                        "--vae-vmm-resident-weight-budget-gb", "0.5"]
+        elif not leaf:
             command += ["--ddo-preset", "off" if resident else "one_shot_fast", "--vae-resident",
                         "--no-purge-after-text-encoder"]
-        if case == "one-shot-fast":
+        if case in ("one-shot-fast", "vmm-fast"):
             width, height = recipe["size"]
-            profile = f"sdxl-{width}x{height}-{recipe['steps']}steps-one-shot-fast"
+            profile = f"sdxl-{width}x{height}-{recipe['steps']}steps-{case}"
             command += ["--ddo-profile", profile]
         stages = []
         if profile:
-            stages.append({"name": "profile-1", "command": command + ["--build-ddo-profile"]})
+            build = command + ["--build-ddo-profile"]
+            if fast:
+                # VMM residency builds: a short denoise, twice (structural floor, then hardware ceiling).
+                build = build.copy()
+                build[build.index("--steps") + 1] = "3"
+            stages.extend({"name": f"profile-{index + 1}", "command": build} for index in range(2 if fast else 1))
         stages.append({"name": "measure", "command": command})
         plans[case] = {
-            "stages": stages, "preset": None if leaf else ("off" if resident else "one_shot_fast"),
-            "routes": {"transformer": "official_diffusers_leaf" if leaf else "none" if resident else "linear_runtime",
-                       "encoder": "diffusers_leaf" if not resident else "resident", "vae": "resident"},
-            "dispatcher": None, "profile": profile,
+            "stages": stages, "preset": None if leaf else ("off" if resident else "auto" if fast else "one_shot_fast"),
+            "routes": {"transformer": "official_diffusers_leaf" if leaf else "none" if resident
+                       else "vmm_fast_runtime" if fast else "linear_runtime",
+                       "encoder": "native_vmm" if fast else "diffusers_leaf" if not resident else "resident",
+                       "vae": "native_vmm" if fast else "resident"},
+            "dispatcher": True if fast else None, "profile": profile,
+            "record_stream": record_stream if leaf else None,
             "required_phase_memory": ["denoise", "decode"], "hold": None,
         }
     return {"schema": 1, "platform": "windows", "recipe": "sdxl", "nominal_vram_gib": 8,
@@ -545,7 +568,9 @@ def execution_identity(plan, expected_dll=None):
         if case["routes"].get("vae") != "native_vmm":
             continue
         command = case["stages"][-1]["command"]
-        vae = Path(command[command.index("--vae-model-path") + 1])
+        # Without an explicit source the native VAE is the checkpoint's own vae folder.
+        vae = (Path(command[command.index("--vae-model-path") + 1]) if "--vae-model-path" in command
+               else checkpoint / "vae")
         if not (vae / "config.json").is_file() or not any(vae.glob("*.safetensors")):
             raise ValueError(f"Expected native VAE source files in the reviewed checkpoint: {vae}")
     needs_blocks = any("--custom-blocks" in case["stages"][-1]["command"] for case in plan["cases"].values())
@@ -616,6 +641,8 @@ def verify_stage(recipe, case, stage, output, profile_dir):
         raise ValueError(f"Unexpected transformer runtime: {executed_mode!r}")
     if not case["preset"] and report.get("offload", {}).get("offload_type") != "leaf_level":
         raise ValueError("Runner did not report official leaf-level offload.")
+    if case.get("record_stream") is not None and report.get("offload", {}).get("record_stream") is not case["record_stream"]:
+        raise ValueError(f"Runner did not report record_stream={case['record_stream']} for the Leaf control.")
     if any(value is True for value in walk_field(report, "dynamic_offload_vmm_execution_backing_reclaim")):
         raise ValueError("Execution-backing reclaim was enabled.")
     if "standby_purges" in report:
@@ -699,7 +726,8 @@ def verify_stage(recipe, case, stage, output, profile_dir):
         vae = report.get("vae_decode_route") or report.get("executed_controls", {}).get("vae_offload")
         if case["routes"]["vae"] == "native_vmm":
             reports = report.get("dynamic_offload_reports", {})
-            for component in ("text_encoder", "vae"):
+            components = ("text_encoder", "text_encoder_2", "vae") if recipe["folder"] == "sdxl" else ("text_encoder", "vae")
+            for component in components:
                 info = reports.get(component, {})
                 if (info.get("route") != "dynamic_offload"
                         or info.get("configuration", {}).get("dynamic_offload_execution_mode") != "vmm_fast_runtime"):
