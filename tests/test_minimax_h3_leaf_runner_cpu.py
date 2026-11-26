@@ -38,6 +38,12 @@ def test_defaults_follow_the_diffusers_recipes_base_example(runner):
     assert args.record_stream is False and args.no_stream_offload is False
     # Every optimization is opt-in; the default run is the baseline.
     assert not (args.precompute_adaln or args.truncate_text_encoder or args.vae_stream) and args.adaln_table is None
+    assert not (args.vae_offload_decoded_chunks or args.vae_resident_decoder)
+
+
+def test_a_resident_decoder_rejects_the_vae_leaf_stream(runner):
+    with pytest.raises(SystemExit):
+        runner.parse_args(["--vae-resident-decoder", "--vae-stream"])
 
 
 def test_a_saved_adaln_table_implies_precomputation(runner, tmp_path):

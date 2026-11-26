@@ -80,6 +80,12 @@ def parse_args(argv=None):
     parser.add_argument("--vae-stream", action="store_true",
                         help="Streamed Leaf for the video VAE, like the text encoder and transformer; the default "
                              "non-streamed VAE Leaf is the baseline.")
+    parser.add_argument("--vae-offload-decoded-chunks", action="store_true",
+                        help="Keep the latents and finished temporal decode chunks in host memory, so device memory "
+                             "holds one chunk and its blend overlap (exact; refs huggingface/diffusers#15119).")
+    parser.add_argument("--vae-resident-decoder", action="store_true",
+                        help="Keep the video VAE decoder and post_quant_conv on the GPU instead of Leaf; the unused "
+                             "encoder stays on the CPU. Needs the device memory that chunk offload frees.")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/minimax_h3_diffusers_leaf")
     args = parse_common_arguments(parser, argv, canonical_video=True,
                                   purge_phases=("before_run", "before_transformer", "after_run"))
@@ -91,6 +97,8 @@ def parse_args(argv=None):
     args.record_stream = args.record_stream and not args.no_stream_offload
     if args.adaln_table is not None:
         args.precompute_adaln = True
+    if args.vae_resident_decoder and args.vae_stream:
+        parser.error("--vae-resident-decoder replaces the VAE Leaf; it cannot be combined with --vae-stream.")
     return args
 
 
@@ -158,7 +166,9 @@ def main():
         "model_optimizations": {"precompute_adaln": args.precompute_adaln,
                                 "adaln_table": str(args.adaln_table) if args.adaln_table else None,
                                 "truncate_text_encoder": args.truncate_text_encoder,
-                                "vae_stream": args.vae_stream},
+                                "vae_stream": args.vae_stream,
+                                "vae_offload_decoded_chunks": args.vae_offload_decoded_chunks,
+                                "vae_resident_decoder": args.vae_resident_decoder},
         "diffusers_source": diffusers.__file__,
     }
 
@@ -326,11 +336,19 @@ def main():
                                                                 **loading).eval()
         with run.phase("attach_vae"):
             # The 2.6 B-parameter video VAE does not fit an 8 GiB card with its activations.
-            if args.vae_stream:
+            if args.vae_resident_decoder:
+                # t2va only decodes: post_quant_conv and the decoder are all `decode` runs.
+                vae.post_quant_conv.to(device)
+                vae.decoder.to(device)
+                metrics["vae_decode_route"] = "resident_decoder"
+            elif args.vae_stream:
                 attach_leaf(vae, **offload)
+                metrics["vae_decode_route"] = "diffusers_leaf_stream"
             else:
                 attach_leaf(vae, offload_type="leaf_level", use_stream=False)
-            metrics["vae_decode_route"] = "diffusers_leaf_stream" if args.vae_stream else "diffusers_leaf"
+                metrics["vae_decode_route"] = "diffusers_leaf"
+            if args.vae_offload_decoded_chunks:
+                vae.enable_decoded_chunk_offload()
             decode_video = stage(custom.MiniMaxH3VideoDecodeStep())
             decode_video.update_components(vae=vae)
         with run.phase("decode_video"):
