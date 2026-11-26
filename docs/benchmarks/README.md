@@ -10,7 +10,7 @@ open a model's results for native Linux, WSL, attention and precision comparison
 | LTX 2.3 image | [Results and recommendations](ltx23-image.md) | [Phase measurements](ltx23-image-phases.md) | [Scenario details](ltx23-image-details.md) |
 | LTX 2.3 video | [Results and recommendations](ltx23-video.md) | [Phase measurements](ltx23-video-phases.md) | [Scenario details](ltx23-video-details.md) |
 | Qwen Image 2.1 | [Results and recommendations](qwen-image-21.md) | [Phase measurements](qwen-image-21-phases.md) | [Scenario details](qwen-image-21-details.md) |
-| Stable Diffusion XL (experimental) | [Results and recommendations](sdxl.md) | [Phase measurements](sdxl-phases.md) | [Scenario details](sdxl-details.md) |
+| Stable Diffusion XL | [Results and recommendations](sdxl.md) | [Phase measurements](sdxl-phases.md) | [Scenario details](sdxl-details.md) |
 
 See the [benchmark gallery](gallery.md) for one validated output per model.
 
