@@ -6,8 +6,11 @@ associates its checkpoint slices, and attached on ``vmm_fast_runtime`` with
 native whole-component ownership: the native arena owns every UNet parameter,
 dense convolutions included, so nothing is left on the CPU outside the
 streamed weights. This needs checkpoint files stored in the compute dtype,
-such as the default BF16 repository. Both text encoders use official leaf
-offload through DDO, and the VAE is resident.
+such as the default BF16 repository. Like the other native VMM runners, both
+text encoders default to native component ownership through the same loader
+(``--no-text-encoder-native-vmm`` selects official leaf offload), each under an
+encoder-only ceiling. ``--vae-vmm-offload`` gives the VAE native component
+ownership under its own ceiling; otherwise the VAE is resident.
 
 ``--ddo-profile NAME`` (or ``auto``) selects a VMM residency profile for the
 UNet; ``--build-ddo-profile`` measures it with a short denoise and stops before
@@ -15,6 +18,7 @@ decoding. The allocator bootstrap runs before any CUDA-owning import.
 """
 
 import argparse
+import math
 import sys
 import time
 from dataclasses import replace
@@ -39,6 +43,8 @@ from scripts.helpers.runner_logging import configure_runner_logging
 configure_runner_logging()
 
 from scripts.helpers.runner_controls import apply_execution_backing_reclaim, parse_common_arguments
+from scripts.helpers.text_encoder_route import (add_text_encoder_arguments, native_text_encoder_config,
+                                                resolve_text_encoder_route)
 from scripts.helpers.vmm_profile import BUILD_STEPS as VMM_PROFILE_BUILD_STEPS
 from scripts.helpers.vmm_profile import add_vmm_profile_arguments, resolve_vmm_profile, workload_profile_name
 
@@ -73,11 +79,26 @@ def parse_args(argv=None):
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--local-files-only", action="store_true")
     parser.add_argument("--vae-tiling", action="store_true")
+    parser.add_argument("--vae-vmm-offload", action="store_true",
+                        help="Native component ownership for the VAE, under its own ceiling.")
+    parser.add_argument("--vae-vmm-resident-weight-budget-gb", type=float,
+                        help="VAE-only native weight ceiling, independent of the UNet; required with --vae-vmm-offload.")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/sdxl_base_vmm")
+    add_text_encoder_arguments(parser)
     add_vmm_profile_arguments(parser)
     args = parse_common_arguments(parser, argv, canonical_native=True, workload_profiles=True)
     if args.ddo_backend != "vmm" or args.ddo_preset != "auto":
         parser.error("This runner runs native VMM Fast only: --ddo-backend vmm --ddo-preset auto")
+    resolve_text_encoder_route(parser, args, native_default=True)
+    budget = args.vae_vmm_resident_weight_budget_gb
+    if args.vae_vmm_offload:
+        if budget is None or not math.isfinite(budget) or budget <= 0:
+            parser.error("--vae-vmm-offload requires a finite positive --vae-vmm-resident-weight-budget-gb")
+        if args.dtype == "float16":
+            # The float16 SDXL VAE decodes in float32, which its stored files are not.
+            parser.error("--vae-vmm-offload needs VAE files stored in the compute dtype: use --dtype bfloat16")
+    elif budget is not None:
+        parser.error("--vae-vmm-resident-weight-budget-gb requires --vae-vmm-offload")
     resolve_vmm_profile(parser, args, workload_profile_name(
         "sdxl", f"{args.width}x{args.height}", args, SDXL_ACTIVATION_OPTIONS))
     if args.negative_prompt in ("", "none"):
@@ -141,6 +162,7 @@ def main():
         "backend": route.backend,
         "preset": route.effective_preset,
         "unet_vmm_ownership": "component",
+        "text_encoder_route_requested": "native" if args.text_encoder_native_vmm else "diffusers_leaf",
         "events": [],
         "steps": [],
         "denoise_callbacks": [],
@@ -159,8 +181,27 @@ def main():
         "diffusers_source": diffusers.__file__,
     }
 
-    def attach_leaf(module, component):
-        """Official Diffusers leaf offload through DDO; streamed, no linear runtime."""
+    encoder_config = (native_text_encoder_config(config, args.text_encoder_vmm_resident_weight_budget_gb)
+                      if args.text_encoder_native_vmm else None)
+    vae_vmm_config = (native_text_encoder_config(config, args.vae_vmm_resident_weight_budget_gb)
+                      if args.vae_vmm_offload else None)
+
+    def load_encoder(model_class, subfolder):
+        if encoder_config is None:
+            return model_class.from_pretrained(model, subfolder=subfolder, torch_dtype=dtype, **weights).eval()
+        # DDO's weight-aware loader associates checkpoint slices for native ownership.
+        loaded = from_pretrained_with_dynamic_offload(
+            model, model_loader=model_class, subfolder=subfolder, torch_dtype=dtype, low_cpu_mem_usage=True,
+            dynamic_offload_config=encoder_config, apply_dynamic=False, **weights)
+        run.report(loaded.inspect_vmm_component(component=subfolder), f"{subfolder}_preflight")
+        return loaded.module.eval()
+
+    def attach_encoder(module, component):
+        if encoder_config is not None:
+            return enable_offload(module, component=component, config=encoder_config, route="dynamic_offload",
+                                  execution_device=device, use_environment=False,
+                                  record_event=run.tracker.record_event)
+        # Official Diffusers leaf offload through DDO; streamed, no linear runtime.
         return enable_offload(module, component=component, preset="diffusers_leaf_offload_compat",
                               group_offload=True, dynamic_offload=False, offload_type="leaf_level",
                               execution_device=device, use_environment=False,
@@ -190,17 +231,13 @@ def main():
             guider = ClassifierFreeGuidance(guidance_scale=args.guidance_scale)
 
         with run.phase("load_text_encoder"):
-            text_encoder = CLIPTextModel.from_pretrained(
-                model, subfolder="text_encoder", torch_dtype=dtype, **weights,
-            ).eval()
-            text_encoder_2 = CLIPTextModelWithProjection.from_pretrained(
-                model, subfolder="text_encoder_2", torch_dtype=dtype, **weights,
-            ).eval()
+            text_encoder = load_encoder(CLIPTextModel, "text_encoder")
+            text_encoder_2 = load_encoder(CLIPTextModelWithProjection, "text_encoder_2")
             tokenizer = CLIPTokenizer.from_pretrained(model, subfolder="tokenizer", **loading)
             tokenizer_2 = CLIPTokenizer.from_pretrained(model, subfolder="tokenizer_2", **loading)
         with run.phase("attach_text_encoder"):
-            text_result = attach_leaf(text_encoder, "text_encoder")
-            text_result_2 = attach_leaf(text_encoder_2, "text_encoder_2")
+            text_result = attach_encoder(text_encoder, "text_encoder")
+            text_result_2 = attach_encoder(text_encoder_2, "text_encoder_2")
             prompt_pipe = pin_execution_device(StableDiffusionXLTextEncoderStep().init_pipeline(), device)
             prompt_pipe.update_components(text_encoder=text_result.module, text_encoder_2=text_result_2.module,
                                           tokenizer=tokenizer, tokenizer_2=tokenizer_2, guider=guider)
@@ -326,15 +363,29 @@ def main():
             return
 
         with run.phase("load_vae"):
-            vae = AutoencoderKL.from_pretrained(model, subfolder="vae", torch_dtype=vae_dtype, **weights).eval()
+            if vae_vmm_config is None:
+                vae = AutoencoderKL.from_pretrained(model, subfolder="vae", torch_dtype=vae_dtype, **weights).eval()
+            else:
+                vae_loaded = from_pretrained_with_dynamic_offload(
+                    model, model_loader=AutoencoderKL, subfolder="vae", torch_dtype=vae_dtype,
+                    low_cpu_mem_usage=True, dynamic_offload_config=vae_vmm_config, apply_dynamic=False, **weights)
+                run.report(vae_loaded.inspect_vmm_component(component="vae"), "vae_preflight")
+                vae = vae_loaded.module.eval()
+                del vae_loaded
             if args.vae_tiling:
                 vae.enable_tiling()
         with run.phase("attach_vae"):
-            vae_result = enable_offload(vae, component="vae", route="none", execution_device=device,
-                                        use_environment=False, record_event=run.tracker.record_event)
-            metrics["vae_decode_route"] = "resident"
+            if vae_vmm_config is None:
+                vae_result = enable_offload(vae, component="vae", route="none", execution_device=device,
+                                            use_environment=False, record_event=run.tracker.record_event)
+            else:
+                vae_result = enable_offload(vae, component="vae", config=vae_vmm_config, route="dynamic_offload",
+                                            execution_device=device, use_environment=False,
+                                            record_event=run.tracker.record_event)
+            vae_route = "dynamic_offload" if vae_vmm_config is not None else "resident"
+            metrics["vae_decode_route"] = vae_route
             metrics["executed_controls"] = {
-                "vae_offload": "resident",
+                "vae_offload": vae_route,
                 "vae_offload_use_stream": False,
                 "vae_tiling": bool(vae.use_tiling),
                 "vae_class": type(vae).__name__,

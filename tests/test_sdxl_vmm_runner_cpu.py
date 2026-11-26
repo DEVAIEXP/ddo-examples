@@ -72,3 +72,31 @@ def test_components_use_the_documented_routes():
     assert 'preset="diffusers_leaf_offload_compat"' in source
     assert source.count("pin_execution_device(") == 4
     assert "min(args.steps, VMM_PROFILE_BUILD_STEPS)" in source
+
+
+def test_text_encoders_default_to_native_and_vae_native_is_opt_in(runner):
+    args = runner.parse_args([])
+    assert args.text_encoder_native_vmm is True and args.text_encoder_vmm_resident_weight_budget_gb == 4.0
+    assert not args.vae_vmm_offload and args.vae_vmm_resident_weight_budget_gb is None
+    leaf = runner.parse_args(["--no-text-encoder-native-vmm"])
+    assert leaf.text_encoder_native_vmm is False and leaf.text_encoder_vmm_resident_weight_budget_gb is None
+    native_vae = runner.parse_args(["--vae-vmm-offload", "--vae-vmm-resident-weight-budget-gb", "0.5"])
+    assert native_vae.vae_vmm_offload and native_vae.vae_vmm_resident_weight_budget_gb == 0.5
+    for argv in (["--vae-vmm-offload"], ["--vae-vmm-resident-weight-budget-gb", "0.5"],
+                 ["--vae-vmm-offload", "--vae-vmm-resident-weight-budget-gb", "0"],
+                 ["--vae-vmm-offload", "--vae-vmm-resident-weight-budget-gb", "0.5", "--dtype", "float16"],
+                 ["--no-text-encoder-native-vmm", "--text-encoder-vmm-resident-weight-budget-gb", "1"]):
+        with pytest.raises(SystemExit):
+            runner.parse_args(argv)
+
+
+def test_native_component_configs_keep_their_own_ceilings(runner):
+    from diffusers_dynamic_offloader import resolve_dynamic_offload_backend
+
+    args = runner.parse_args(["--vae-vmm-offload", "--vae-vmm-resident-weight-budget-gb", "0.5"])
+    config = runner.unet_vmm_config(resolve_dynamic_offload_backend("vmm", "auto").build_config_from_args(args), "cuda:0")
+    encoder = runner.native_text_encoder_config(config, args.text_encoder_vmm_resident_weight_budget_gb)
+    vae = runner.native_text_encoder_config(config, args.vae_vmm_resident_weight_budget_gb)
+    for component, budget in ((encoder, 4.0), (vae, 0.5)):
+        assert component.vmm_component_tensor_ownership and component.vmm_native_transport
+        assert component.vmm_resident_weight_budget_gb == budget and component.profile_name is None
