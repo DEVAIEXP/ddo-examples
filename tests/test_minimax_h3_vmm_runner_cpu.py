@@ -1,0 +1,54 @@
+"""MiniMax-H3 native VMM runner arguments (CPU only; no CUDA, weights or native bootstrap)."""
+
+import sys
+from pathlib import Path
+from unittest import mock
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def parse(argv):
+    # Import with "--help" in argv: the runner skips its fresh-process bootstrap, so only parsing runs.
+    sys.path.insert(0, str(ROOT))
+    with mock.patch.object(sys, "argv", ["runner", "--help"]):
+        module = __import__("scripts.minimax_h3.run_dynamic_modular_vmm", fromlist=["parse_args"])
+    return module.parse_args(argv)
+
+
+def test_defaults_are_native_vmm_with_the_recipe_workload_and_no_model_optimizations():
+    args = parse([])
+    assert (args.ddo_backend, args.ddo_preset) == ("vmm", "auto")
+    assert args.text_encoder_native_vmm is True and args.text_encoder_vmm_resident_weight_budget_gb == 4.0
+    assert (args.width, args.height, args.num_frames, args.steps, args.seed) == (864, 480, 124, 20, 2236370900)
+    assert not (args.text_encoder_read_layers_only or args.precompute_adaln or args.adaln_free_transformer)
+    assert not (args.vae_stream or args.vae_resident_decoder or args.vae_offload_decoded_chunks)
+    assert args.adaln_table is None and args.ddo_profile is None
+
+
+def test_the_leaf_encoder_route_and_the_optimizations_are_opt_in(tmp_path):
+    args = parse(["--no-text-encoder-native-vmm", "--text-encoder-read-layers-only", "--adaln-free-transformer",
+                  "--adaln-table", str(tmp_path / "t.safetensors"), "--vae-resident-decoder",
+                  "--vae-offload-decoded-chunks"])
+    assert args.text_encoder_native_vmm is False and args.text_encoder_vmm_resident_weight_budget_gb is None
+    assert args.adaln_free_transformer and not args.precompute_adaln
+    assert parse(["--adaln-table", str(tmp_path / "t.safetensors")]).precompute_adaln
+
+
+def test_profile_names_follow_the_workload_and_the_transformer_options():
+    plain = parse(["--ddo-profile", "auto"]).ddo_profile
+    assert plain.startswith("minimax-h3-864x480x124-")
+    assert parse(["--ddo-profile", "auto", "--adaln-free-transformer"]).ddo_profile != plain
+    assert parse(["--ddo-profile", "auto", "--text-encoder-read-layers-only"]).ddo_profile == plain
+
+
+@pytest.mark.parametrize("argv", [
+    ["--ddo-preset", "nvme_baseline"],
+    ["--vae-resident-decoder", "--vae-stream"],
+    ["--build-ddo-profile"],
+    ["--width", "860"],
+])
+def test_conflicting_or_unsupported_controls_are_rejected(argv):
+    with pytest.raises(SystemExit):
+        parse(argv)
