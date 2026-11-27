@@ -17,7 +17,13 @@ The model optimizations are the same opt-in custom-block features as in the
 Leaf control, so a run without them measures DDO alone and a run with them
 measures both. `--ddo-profile NAME` (or `auto`) selects a VMM residency profile
 for the transformer; `--build-ddo-profile` measures it with a short denoise and
-stops before decoding. The allocator bootstrap runs before any CUDA-owning import.
+stops before decoding. `--transformer-attention` selects the transformer's
+attention kernel (`scripts/helpers/transformer_attention.py`): cuDNN and
+FlashAttention 2 through the Diffusers backend API, Sol-Attn through the custom
+blocks' dispatch override; `--trace-attention-operators` counts the attention
+operators that actually ran (an operator-check run, not a timed one). A
+non-default kernel gets its own VMM profile name. The allocator bootstrap runs
+before any CUDA-owning import.
 """
 
 import argparse
@@ -43,6 +49,7 @@ from scripts.helpers.runner_logging import configure_runner_logging, quiet_qwen_
 
 configure_runner_logging()
 
+from scripts.helpers.transformer_attention import add_transformer_attention_argument, transformer_attention
 from scripts.helpers.runner_controls import apply_execution_backing_reclaim, parse_common_arguments
 from scripts.helpers.text_encoder_route import (add_text_encoder_arguments, native_text_encoder_config,
                                                 resolve_text_encoder_route)
@@ -97,6 +104,7 @@ def parse_args(argv=None):
                         help="Keep the latents and finished temporal decode chunks in host memory (exact; refs "
                              "huggingface/diffusers#15119).")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/minimax_h3_vmm")
+    add_transformer_attention_argument(parser)
     add_text_encoder_arguments(parser)
     add_vmm_profile_arguments(parser)
     args = parse_common_arguments(parser, argv, canonical_native=True, workload_profiles=True,
@@ -114,8 +122,16 @@ def parse_args(argv=None):
     if args.vae_resident_decoder and args.vae_stream:
         parser.error("--vae-resident-decoder replaces the VAE Leaf; it cannot be combined with --vae-stream.")
     resolve_vmm_profile(parser, args, workload_profile_name(
-        "minimax-h3", f"{args.width}x{args.height}x{args.num_frames}", args, MINIMAX_TRANSFORMER_OPTIONS))
+        "minimax-h3", f"{args.width}x{args.height}x{args.num_frames}", args, transformer_profile_options(args)))
     return args
+
+
+def transformer_profile_options(args):
+    """Options in the VMM profile name digest; a non-default attention kernel changes the forward time, so it gets
+    its own profile, while the default keeps the digest (and the saved profiles) of runs before the option existed."""
+    if args.transformer_attention == "default":
+        return MINIMAX_TRANSFORMER_OPTIONS
+    return MINIMAX_TRANSFORMER_OPTIONS + ("transformer_attention",)
 
 
 def profile_build_grid_points():
@@ -367,7 +383,9 @@ def main(argv=None, transformer_observer=None):
                 denoise.update_components(transformer=transformer, scheduler=scheduler,
                                           audio_scheduler=audio_scheduler)
                 after_denoise = stage(custom.MiniMaxH3AfterDenoiseStep())
-                with timer, result.profile_run() as profile_report:
+                with transformer_attention(transformer, args.transformer_attention, metrics,
+                                           trace_operators=args.trace_attention_operators), timer, \
+                        result.profile_run() as profile_report:
                     # CPU readback of both latents is the completion boundary; no per-step waits.
                     denoised = denoise(state=prepared, prompt_embeds=encoded["prompt_embeds"].to(device))
                     outputs = after_denoise(state=denoised, output=["latents", "audio_latents"])
