@@ -129,8 +129,13 @@ def profile_build_grid_points():
     return VMM_PROFILE_BUILD_STEPS + 1
 
 
-def main():
-    args = parse_args()
+def main(argv=None, transformer_observer=None):
+    """Run the staged workflow; `transformer_observer` is for explicit diagnostic entries only (no CLI flag).
+
+    An observer is attached to the transformer after DDO and detached after the denoise; it must only read tensors.
+    Its `report()` is stored under `metrics["block_influence"]`.
+    """
+    args = parse_args(argv)
     import diffusers
     import psutil
     import torch
@@ -335,6 +340,8 @@ def main():
                 **({"profile_name": args.ddo_profile, "build_profile": args.build_ddo_profile}
                    if args.ddo_profile else {}),
             )
+        if transformer_observer is not None:
+            transformer_observer.attach(transformer)
         with result.cleanup_on_error():
             with run.phase("denoise"):
                 last_callback = time.perf_counter()
@@ -370,6 +377,9 @@ def main():
                 metrics["denoise_through_cpu_readback_sec"] = time.perf_counter() - started
                 metrics["denoise_progress_complete"] = len(metrics["denoise_callbacks"]) == metrics["executed_steps"]
                 metrics["execution_timing"] = timer.snapshot(wait=args.ddo_gpu_timing)
+            if transformer_observer is not None:
+                metrics["block_influence"] = transformer_observer.report()
+                transformer_observer.detach()
             with run.phase("collect_transformer"):
                 run.report(result.metrics_snapshot(collect_completed=True,
                                                    execution_timing=timer if args.ddo_gpu_timing else None),
