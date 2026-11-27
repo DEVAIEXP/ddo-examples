@@ -38,7 +38,7 @@ def test_defaults_follow_the_diffusers_recipes_base_example(runner):
     assert args.record_stream is False and args.no_stream_offload is False
     # Every optimization is opt-in; the default run is the baseline.
     assert not (args.precompute_adaln or args.adaln_free_transformer or args.vae_stream)
-    assert args.adaln_table is None and args.text_encoder_path is None
+    assert args.adaln_table is None and not args.text_encoder_read_layers_only
     assert not (args.vae_offload_decoded_chunks or args.vae_resident_decoder)
 
 

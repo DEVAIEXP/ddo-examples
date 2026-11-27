@@ -3,7 +3,7 @@
 A tiny original-format checkpoint is written once and read two ways: `MiniMaxH3SplitAdaLNTransformer3DModel` loads
 it without `adaln_proj`, and `MiniMaxH3AdaLNProjections` loads only the AdaLN tensors from the same folder. Neither
 load warns, and forwards with tables precomputed from the projections are bitwise identical to the original model's.
-The text encoder is cut by the custom-block repository's `tools/cut_text_encoder.py`.
+The text encoder loads only the layers MiniMax-H3 reads from the same original-format checkpoint.
 """
 
 import importlib
@@ -17,7 +17,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 BLOCKS = ROOT / "modular_diffusers" / "custom_blocks" / "minimax_h3"
 
-pytestmark = pytest.mark.skipif(not (BLOCKS / "tools" / "cut_text_encoder.py").is_file(),
+pytestmark = pytest.mark.skipif(not (BLOCKS / "modular_config.json").is_file(),
                                 reason="the ignored minimax_h3 custom-block clone is not present")
 
 
@@ -29,14 +29,6 @@ def transformer_module(monkeypatch):
     monkeypatch.setattr(torch.cuda, "_lazy_init", lambda *a, **k: pytest.fail("CPU tests must not initialize CUDA"))
     ModularPipelineBlocks.from_pretrained(str(BLOCKS), trust_remote_code=True)
     return importlib.import_module("diffusers_modules.local.transformer_minimax_h3")
-
-
-@pytest.fixture
-def cut_tool():
-    spec = importlib.util.spec_from_file_location("minimax_cut_text_encoder", BLOCKS / "tools" / "cut_text_encoder.py")
-    tool = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(tool)
-    return tool
 
 
 def tiny_original(module):
@@ -155,44 +147,53 @@ def tiny_conditioner():
     return Qwen3VLForConditionalGeneration(config).eval()
 
 
-def test_cut_text_encoder_loads_without_warnings_and_is_exact(cut_tool, tmp_path, caplog):
+def encoder_inputs():
     import torch
-    from transformers import Qwen3VLForConditionalGeneration
-    from transformers.utils import logging as hf_logging
-
-    encoder = tiny_conditioner()
-    source = tmp_path / "text_encoder"
-    encoder.save_pretrained(source, max_shard_size="300KB")
-    (source / "tokenizer_config.json").write_text("{}")
-    output = tmp_path / "cut"
-    assert cut_tool.main(["--source", str(source), "--output", str(output), "--read-layer", "3",
-                          "--shard-size-gb", "0.0003"]) == 0
-    manifest = json.loads((output / "cut_manifest.json").read_text())
-    assert manifest["kept_decoder_layers"] == 4 and manifest["weights"]["verified"]
-    assert (output / "tokenizer_config.json").is_file()
 
     input_ids = torch.tensor([[3, 17, 42, 5, 99, 7, 11]])
-    inputs = dict(input_ids=input_ids, attention_mask=torch.ones_like(input_ids),
-                  mm_token_type_ids=torch.zeros_like(input_ids), use_cache=False, output_hidden_states=True)
+    return dict(input_ids=input_ids, attention_mask=torch.ones_like(input_ids),
+                mm_token_type_ids=torch.zeros_like(input_ids), use_cache=False, output_hidden_states=True)
+
+
+def test_text_encoder_loads_only_the_read_layers_from_the_original_checkpoint(transformer_module, tmp_path, caplog):
+    import torch
+    from transformers.utils import logging as hf_logging
+
+    encoders = importlib.import_module("diffusers_modules.local.encoders")
+    original = tiny_conditioner()
+    folder = tmp_path / "text_encoder"
+    original.save_pretrained(folder, max_shard_size="300KB")
     with torch.no_grad():
-        expected = encoder.model(**inputs).hidden_states[3]
+        expected = original.model(**encoder_inputs()).hidden_states[3]
     hf_logging.enable_propagation()
     caplog.set_level(logging.WARNING)
-    cut = Qwen3VLForConditionalGeneration.from_pretrained(output).eval()
+    cut = encoders.MiniMaxH3TextEncoder.from_pretrained(folder, read_layer=3).eval()
     assert not warnings_of(caplog)
     assert len(cut.model.language_model.layers) == 4
+    names = set(cut.state_dict())
+    assert not any(name.startswith(("model.language_model.layers.4.", "model.language_model.layers.5."))
+                   for name in names)
     with torch.no_grad():
-        assert torch.equal(cut.model(**inputs).hidden_states[3], expected)
+        assert torch.equal(cut.model(**encoder_inputs()).hidden_states[3], expected)
+    # The class attribute used to silence the skipped keys does not leak into later loads.
+    assert "_keys_to_ignore_on_load_unexpected" not in encoders.MiniMaxH3TextEncoder.__dict__
 
 
-def test_the_cut_tool_refuses_a_non_empty_output(cut_tool, tmp_path):
-    source = tmp_path / "text_encoder"
-    tiny_conditioner().save_pretrained(source)
-    (tmp_path / "busy").mkdir()
-    (tmp_path / "busy" / "keep.txt").write_text("user file")
-    with pytest.raises(SystemExit):
-        cut_tool.main(["--source", str(source), "--output", str(tmp_path / "busy"), "--read-layer", "3"])
-    assert (tmp_path / "busy" / "keep.txt").read_text() == "user file"
+def test_text_encoder_still_reports_other_missing_keys(transformer_module, tmp_path, caplog):
+    from safetensors.torch import load_file, save_file
+    from transformers.utils import logging as hf_logging
+
+    encoders = importlib.import_module("diffusers_modules.local.encoders")
+    folder = tmp_path / "text_encoder"
+    tiny_conditioner().save_pretrained(folder)
+    weights = folder / "model.safetensors"
+    tensors = load_file(weights)
+    del tensors["model.language_model.layers.1.mlp.down_proj.weight"]
+    save_file(tensors, weights, metadata={"format": "pt"})
+    hf_logging.enable_propagation()
+    caplog.set_level(logging.WARNING)
+    encoders.MiniMaxH3TextEncoder.from_pretrained(folder, read_layer=3)
+    assert any("layers.1.mlp.down_proj.weight" in message for message in warnings_of(caplog)), warnings_of(caplog)
 
 
 def prepare_pipeline(transformer_module, folder, cls):

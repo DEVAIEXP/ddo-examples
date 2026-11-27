@@ -66,9 +66,10 @@ def parse_args(argv=None):
                              "default, like the other lab Leaf controls (streamed transfers only).")
     parser.add_argument("--no-stream-offload", action="store_true",
                         help="Use non-streamed Leaf for the text encoder and transformer.")
-    parser.add_argument("--text-encoder-path", type=Path,
-                        help="Folder of a text encoder to load instead of the model's text_encoder/, such as the "
-                             "cut checkpoint written by the custom blocks' tools/cut_text_encoder.py.")
+    parser.add_argument("--text-encoder-read-layers-only", action="store_true",
+                        help="Load the original text encoder with the custom blocks' MiniMaxH3TextEncoder, which "
+                             "builds only the 51 Qwen3-VL layers hidden_states[50] needs and never reads the others "
+                             "(exact). Off by default: the baseline.")
     parser.add_argument("--precompute-adaln", action="store_true",
                         help="Let the custom blocks' AdaLN preparation step precompute the modulation tables and "
                              "release the projections of the original transformer class (exact; refs "
@@ -179,7 +180,7 @@ def main():
         "model_optimizations": {"precompute_adaln": args.precompute_adaln,
                                 "adaln_free_transformer": args.adaln_free_transformer,
                                 "adaln_table": str(args.adaln_table) if args.adaln_table else None,
-                                "text_encoder_path": str(args.text_encoder_path) if args.text_encoder_path else None,
+                                "text_encoder_read_layers_only": args.text_encoder_read_layers_only,
                                 "vae_stream": args.vae_stream,
                                 "vae_offload_decoded_chunks": args.vae_offload_decoded_chunks,
                                 "vae_resident_decoder": args.vae_resident_decoder},
@@ -213,12 +214,12 @@ def main():
                 processor = Qwen3VLProcessor.from_pretrained(model_root / "processor")
 
         with run.phase("load_text_encoder"):
-            encoder_source = ({"pretrained_model_name_or_path": args.text_encoder_path}
-                              if args.text_encoder_path else
-                              {"pretrained_model_name_or_path": model, "subfolder": "text_encoder"})
-            text_encoder = Qwen3VLForConditionalGeneration.from_pretrained(
-                **encoder_source, torch_dtype=dtype, **loading,
+            encoder_class = (custom.MiniMaxH3TextEncoder if args.text_encoder_read_layers_only
+                             else Qwen3VLForConditionalGeneration)
+            text_encoder = encoder_class.from_pretrained(
+                model, subfolder="text_encoder", dtype=dtype, **loading,
             ).eval()
+            metrics["text_encoder_class"] = type(text_encoder).__name__
             metrics["text_encoder_layers"] = len(text_encoder.model.language_model.layers)
         with run.phase("attach_text_encoder"):
             prompt_pipe = stage(custom.MiniMaxH3TextEncoderStep())
