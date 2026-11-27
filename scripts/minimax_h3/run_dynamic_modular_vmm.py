@@ -118,6 +118,17 @@ def parse_args(argv=None):
     return args
 
 
+def profile_build_grid_points():
+    """Grid points of a profile build: `VMM_PROFILE_BUILD_STEPS` forwards.
+
+    MiniMax-H3 counts `num_inference_steps` as sigma grid points, one more than the forwards, while DDO needs
+    `VMM_PROFILE_BUILD_STEPS` (3) forwards to time two steady steps and compare the floor with the ceiling. With
+    only 3 grid points (2 forwards) the first build finalizes at the floor without measuring the ceiling. A build
+    therefore uses its own fixed short schedule, whatever `--steps` says.
+    """
+    return VMM_PROFILE_BUILD_STEPS + 1
+
+
 def main():
     args = parse_args()
     import diffusers
@@ -283,9 +294,7 @@ def main():
                 height=args.height,
                 width=args.width,
                 num_frames=args.num_frames,
-                # A profile build measures a short denoise.
-                num_inference_steps=(min(args.steps, VMM_PROFILE_BUILD_STEPS)
-                                     if args.build_ddo_profile else args.steps),
+                num_inference_steps=profile_build_grid_points() if args.build_ddo_profile else args.steps,
                 generator=torch.Generator("cpu").manual_seed(args.seed),
             )
             del prepare

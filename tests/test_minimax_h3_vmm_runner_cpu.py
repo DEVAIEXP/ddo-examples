@@ -52,3 +52,13 @@ def test_profile_names_follow_the_workload_and_the_transformer_options():
 def test_conflicting_or_unsupported_controls_are_rejected(argv):
     with pytest.raises(SystemExit):
         parse(argv)
+
+
+def test_a_profile_build_runs_three_forwards_whatever_the_steps():
+    """MiniMax-H3 counts grid points; DDO needs three forwards to time the floor against the ceiling."""
+    sys.path.insert(0, str(ROOT))
+    with mock.patch.object(sys, "argv", ["runner", "--help"]):
+        module = __import__("scripts.minimax_h3.run_dynamic_modular_vmm", fromlist=["profile_build_grid_points"])
+    from scripts.helpers.vmm_profile import BUILD_STEPS
+
+    assert module.profile_build_grid_points() - 1 == BUILD_STEPS == 3
