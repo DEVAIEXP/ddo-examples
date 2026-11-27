@@ -121,6 +121,7 @@ def main():
     from scripts.helpers.modular_execution_device import pin_execution_device
     from scripts.helpers.modular_progress import observe_denoise_steps
     from scripts.helpers.runner_reporting import RunnerReporting
+    from scripts.helpers.windows_memory_lists import windows_memory_lists
 
     custom, custom_blocks_metadata = load_custom_blocks(args)
     model = args.model_path
@@ -138,6 +139,15 @@ def main():
         """Official Diffusers leaf-level group offloading on one component."""
         apply_group_offloading(module, onload_device=torch.device(device), offload_device=torch.device("cpu"),
                                **options)
+
+    def snapshot_memory(label):
+        """Windows memory lists and this process's RSS at a phase boundary (read-only; None when unavailable)."""
+        import psutil
+
+        metrics.setdefault("memory_lists", {})[label] = {
+            "lists": windows_memory_lists(),
+            "process_rss_gib": psutil.Process().memory_info().rss / 2**30,
+        }
 
     def stage(*blocks):
         """One sub-pipeline over local blocks, pinned to the execution device."""
@@ -259,6 +269,7 @@ def main():
                                        num_audio_latents=prepared.get("num_audio_latents"))
 
         if args.precompute_adaln or args.adaln_free_transformer:
+            snapshot_memory("before_precompute_adaln")
             with run.phase("precompute_adaln"):
                 # The custom blocks' preparation step: load matching saved tables, or compute them (reading the
                 # projections from the transformer's checkpoint for the AdaLN-free class) and optionally save them.
@@ -271,6 +282,7 @@ def main():
                     output="adaln_preparation")
                 metrics["adaln_precompute"]["forwards"] = len(prepared.get("row_timestep_plan"))
                 del prepare_adaln
+            snapshot_memory("after_precompute_adaln")
 
         with run.phase("attach_transformer"):
             # After any AdaLN precomputation: the offload hooks then never see the released projections, and the
@@ -291,6 +303,8 @@ def main():
                                                      "callback_interval_sec": elapsed,
                                                      "scope": "asynchronous_host_progress"})
                 last_callback = now
+                if len(metrics["denoise_callbacks"]) == 1:
+                    snapshot_memory("after_denoise_step_1")
                 if args.show_denoise_steps:
                     print(f"Step {len(metrics['denoise_callbacks'])}: {elapsed:.3f} s (host progress)", flush=True)
 
