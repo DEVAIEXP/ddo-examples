@@ -100,6 +100,9 @@ def parse_args(argv=None):
     parser.add_argument("--normalization-chunk-size", type=int, default=0, metavar="ROWS",
                         help="Run each transformer block's RMS norm and AdaLN modulation over ROWS packed rows at a "
                              "time (exact); 0 (default) keeps the whole-sequence pass.")
+    parser.add_argument("--inplace-residuals", action="store_true",
+                        help="Add each transformer block's gated residuals into its input during inference instead "
+                             "of new sequence-sized tensors (exact; off by default).")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/minimax_h3_diffusers_leaf")
     args = parse_common_arguments(parser, argv, canonical_video=True,
                                   purge_phases=("before_run", "before_transformer", "after_run"))
@@ -202,7 +205,8 @@ def main():
                                 "vae_resident_decoder": args.vae_resident_decoder,
                                 "vae_denormalize_frames": args.vae_denormalize_frames,
                                 "feed_forward_chunk_size": args.feed_forward_chunk_size,
-                                "normalization_chunk_size": args.normalization_chunk_size},
+                                "normalization_chunk_size": args.normalization_chunk_size,
+                                "inplace_residuals": args.inplace_residuals},
         "diffusers_source": diffusers.__file__,
     }
 
@@ -270,6 +274,8 @@ def main():
                 transformer.set_feed_forward_chunk_size(args.feed_forward_chunk_size)
             if args.normalization_chunk_size:
                 transformer.set_normalization_chunk_size(args.normalization_chunk_size)
+            if args.inplace_residuals:
+                transformer.set_inplace_residuals()
             scheduler = custom.MiniMaxH3Scheduler.from_pretrained(model, subfolder="scheduler", **loading)
             audio_scheduler = custom.MiniMaxH3Scheduler.from_pretrained(model, subfolder="audio_scheduler", **loading)
         with run.phase("prepare"):

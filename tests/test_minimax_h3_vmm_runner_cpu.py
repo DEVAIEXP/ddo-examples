@@ -37,6 +37,9 @@ def test_feed_forward_chunking_gets_its_own_profile():
     assert norm.normalization_chunk_size == 4096
     assert len({norm.ddo_profile, chunked.ddo_profile, "minimax-h3-864x480x124-a1f00b14"}) == 3
     assert parse(optimized).normalization_chunk_size == 0
+    inplace = parse(optimized + ["--inplace-residuals"])
+    assert inplace.inplace_residuals and not parse(optimized).inplace_residuals
+    assert inplace.ddo_profile not in {norm.ddo_profile, chunked.ddo_profile, "minimax-h3-864x480x124-a1f00b14"}
 
 
 def test_frame_batched_denormalization_is_opt_in_and_leaves_profile_names_alone():
