@@ -103,6 +103,10 @@ def parse_args(argv=None):
     parser.add_argument("--vae-offload-decoded-chunks", action="store_true",
                         help="Keep the latents and finished temporal decode chunks in host memory (exact; refs "
                              "huggingface/diffusers#15119).")
+    parser.add_argument("--vae-denormalize-frames", type=int, metavar="FRAMES",
+                        help="Revert the decoded pixel normalization FRAMES frames at a time instead of as one "
+                             "whole-clip float32 pass (exact; the custom blocks suggest 8; refs "
+                             "huggingface/diffusers#15119).")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/minimax_h3_vmm")
     add_transformer_attention_argument(parser)
     add_text_encoder_arguments(parser)
@@ -119,6 +123,8 @@ def parse_args(argv=None):
         parser.error("--width and --height must be multiples of 32")
     if args.adaln_table is not None and not args.adaln_free_transformer:
         args.precompute_adaln = True
+    if args.vae_denormalize_frames is not None and args.vae_denormalize_frames < 1:
+        parser.error("--vae-denormalize-frames must be a positive frame count.")
     if args.vae_resident_decoder and args.vae_stream:
         parser.error("--vae-resident-decoder replaces the VAE Leaf; it cannot be combined with --vae-stream.")
     resolve_vmm_profile(parser, args, workload_profile_name(
@@ -223,7 +229,8 @@ def main(argv=None, transformer_observer=None):
                                 "precompute_adaln": args.precompute_adaln,
                                 "adaln_free_transformer": args.adaln_free_transformer,
                                 "adaln_table": str(args.adaln_table) if args.adaln_table else None,
-                                "vae_offload_decoded_chunks": args.vae_offload_decoded_chunks},
+                                "vae_offload_decoded_chunks": args.vae_offload_decoded_chunks,
+                                "vae_denormalize_frames": args.vae_denormalize_frames},
         "diffusers_source": diffusers.__file__,
     }
 
@@ -435,7 +442,8 @@ def main(argv=None, transformer_observer=None):
             decode_video = stage(custom.MiniMaxH3VideoDecodeStep())
             decode_video.update_components(vae=vae)
         with run.phase("decode_video"):
-            videos = decode_video(latents=latents.to(device), output="videos")
+            videos = decode_video(latents=latents.to(device), denormalize_frames=args.vae_denormalize_frames,
+                                  output="videos")
             del latents
         with run.phase("cleanup_vae"):
             del decode_video, vae

@@ -25,6 +25,14 @@ def test_defaults_are_native_vmm_with_the_recipe_workload_and_no_model_optimizat
     assert not (args.text_encoder_read_layers_only or args.precompute_adaln or args.adaln_free_transformer)
     assert not (args.vae_stream or args.vae_resident_decoder or args.vae_offload_decoded_chunks)
     assert args.adaln_table is None and args.ddo_profile is None
+    assert args.vae_denormalize_frames is None
+
+
+def test_frame_batched_denormalization_is_opt_in_and_leaves_profile_names_alone():
+    optimized = ["--ddo-profile", "auto", "--text-encoder-read-layers-only", "--adaln-free-transformer"]
+    args = parse(optimized + ["--vae-denormalize-frames", "8"])
+    assert args.vae_denormalize_frames == 8
+    assert args.ddo_profile == parse(optimized).ddo_profile == "minimax-h3-864x480x124-a1f00b14"
 
 
 def test_the_leaf_encoder_route_and_the_optimizations_are_opt_in(tmp_path):
@@ -48,6 +56,7 @@ def test_profile_names_follow_the_workload_and_the_transformer_options():
     ["--vae-resident-decoder", "--vae-stream"],
     ["--build-ddo-profile"],
     ["--width", "860"],
+    ["--vae-denormalize-frames", "0"],
 ])
 def test_conflicting_or_unsupported_controls_are_rejected(argv):
     with pytest.raises(SystemExit):

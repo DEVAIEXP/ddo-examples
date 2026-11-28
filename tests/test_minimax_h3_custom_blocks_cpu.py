@@ -33,7 +33,7 @@ def names(params):
 # The only local additions to the official workflows: the AdaLN preparation step (refs huggingface/diffusers#15302)
 # before the denoising loop, and its optional inputs. It is a no-op for the original transformer class by default.
 ADDED_STEPS = {"denoise.prepare_adaln"}
-ADDED_INPUTS = {"precompute_adaln", "adaln_table_path", "adaln_projections"}
+ADDED_INPUTS = {"precompute_adaln", "adaln_table_path", "adaln_projections", "denormalize_frames"}
 ADDED_OUTPUTS = {"adaln_preparation"}
 
 

@@ -90,11 +90,17 @@ def parse_args(argv=None):
     parser.add_argument("--vae-resident-decoder", action="store_true",
                         help="Keep the video VAE decoder and post_quant_conv on the GPU instead of Leaf; the unused "
                              "encoder stays on the CPU. Needs the device memory that chunk offload frees.")
+    parser.add_argument("--vae-denormalize-frames", type=int, metavar="FRAMES",
+                        help="Revert the decoded pixel normalization FRAMES frames at a time instead of as one "
+                             "whole-clip float32 pass (exact; the custom blocks suggest 8; refs "
+                             "huggingface/diffusers#15119).")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/minimax_h3_diffusers_leaf")
     args = parse_common_arguments(parser, argv, canonical_video=True,
                                   purge_phases=("before_run", "before_transformer", "after_run"))
     if args.steps < 1:
         parser.error("--steps must be at least 1")
+    if args.vae_denormalize_frames is not None and args.vae_denormalize_frames < 1:
+        parser.error("--vae-denormalize-frames must be a positive frame count.")
     if args.width % 32 or args.height % 32:
         parser.error("--width and --height must be multiples of 32")
     # Diffusers accepts record_stream only together with streamed transfers.
@@ -183,7 +189,8 @@ def main():
                                 "text_encoder_read_layers_only": args.text_encoder_read_layers_only,
                                 "vae_stream": args.vae_stream,
                                 "vae_offload_decoded_chunks": args.vae_offload_decoded_chunks,
-                                "vae_resident_decoder": args.vae_resident_decoder},
+                                "vae_resident_decoder": args.vae_resident_decoder,
+                                "vae_denormalize_frames": args.vae_denormalize_frames},
         "diffusers_source": diffusers.__file__,
     }
 
@@ -355,7 +362,8 @@ def main():
             decode_video = stage(custom.MiniMaxH3VideoDecodeStep())
             decode_video.update_components(vae=vae)
         with run.phase("decode_video"):
-            videos = decode_video(latents=latents.to(device), output="videos")
+            videos = decode_video(latents=latents.to(device), denormalize_frames=args.vae_denormalize_frames,
+                                  output="videos")
             del latents
         with run.phase("cleanup_vae"):
             del decode_video, vae
