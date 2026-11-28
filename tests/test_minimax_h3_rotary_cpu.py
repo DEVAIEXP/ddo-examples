@@ -37,6 +37,9 @@ def test_helper_matches_the_concatenating_helper_bitwise(transformer_module, dty
     observed = transformer_module._apply_rotary_emb_without_concat(hidden_states, cos, sin)
     assert observed.dtype == expected.dtype and observed.shape == expected.shape and observed.is_contiguous()
     assert torch.equal(observed, expected)
+    owned = hidden_states.clone()
+    rotated = transformer_module._apply_rotary_emb_in_place(owned, cos, sin)
+    assert rotated is owned and torch.equal(rotated, expected)
 
 
 def test_model_output_is_bitwise_identical_and_the_option_resets(transformer_module):
@@ -53,7 +56,10 @@ def test_model_output_is_bitwise_identical_and_the_option_resets(transformer_mod
             observed = model(**packed_inputs(timestep))
         processors = [m.processor for m in model.modules() if isinstance(m, transformer_module.MiniMaxH3Attention)]
         assert processors and all(p.rotary_without_concat for p in processors)
-        assert all(torch.equal(a, b) for a, b in zip(expected, observed))
+        assert all(torch.equal(a, b) for a, b in zip(expected, observed))  # in place, gradients disabled
+        with torch.enable_grad():
+            with_grad = model(**packed_inputs(timestep))  # out-of-place helper
+        assert all(torch.equal(a, b.detach()) for a, b in zip(expected, with_grad))
         model.set_rotary_without_concat(False)
         assert all("rotary_without_concat" not in p.__dict__ for p in processors)
     with pytest.raises(ValueError):
