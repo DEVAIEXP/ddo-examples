@@ -90,3 +90,26 @@ def test_a_profile_build_runs_three_forwards_whatever_the_steps():
     from scripts.helpers.vmm_profile import BUILD_STEPS
 
     assert module.profile_build_grid_points() - 1 == BUILD_STEPS == 3
+
+
+def test_block_cache_is_opt_in_recorded_as_plain_data_and_keeps_the_profile():
+    optimized = ["--ddo-profile", "auto", "--text-encoder-read-layers-only", "--adaln-free-transformer",
+                 "--rotary-without-concat"]
+    assert parse(optimized).block_cache_policy is None
+    args = parse(optimized + ["--block-cache-spans", "7-11,13", "--block-cache-reuse-forwards", "6,8,10-12"])
+    assert args.block_cache_policy == {"schema": "block_step_cache_policy_v1", "name": None,
+                                       "spans": [[7, 11], [13, 13]], "reuse_forwards": [6, 8, 10, 11, 12],
+                                       "delta_dtype": "float32", "notes": {}}
+    assert args.ddo_profile == parse(optimized).ddo_profile
+
+
+@pytest.mark.parametrize("argv", [
+    ["--block-cache-spans", "7-11"],
+    ["--block-cache-reuse-forwards", "6"],
+    ["--block-cache-spans", "7-11", "--block-cache-reuse-forwards", "0"],
+    ["--block-cache-spans", "7-11,9", "--block-cache-reuse-forwards", "6"],
+    ["--block-cache-spans", "7-11", "--block-cache-reuse-forwards", "6", "--inplace-residuals"],
+])
+def test_invalid_block_cache_controls_are_rejected(argv):
+    with pytest.raises(SystemExit):
+        parse(argv)

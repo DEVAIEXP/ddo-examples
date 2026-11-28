@@ -119,6 +119,13 @@ def parse_args(argv=None):
     parser.add_argument("--rotary-without-concat", action="store_true",
                         help="Apply RoPE into one output instead of assembling it with torch.cat (exact; refs "
                              "huggingface/diffusers#15401; off by default).")
+    parser.add_argument("--block-cache-spans", metavar="SPANS",
+                        help="Approximate step cache (local block_cache module): transformer block spans such as "
+                             "'7-11,13' whose update is reused on --block-cache-reuse-forwards (changes the output).")
+    parser.add_argument("--block-cache-reuse-forwards", metavar="FORWARDS",
+                        help="Zero-based transformer forwards that reuse the span updates, such as '6,8,10-12'.")
+    parser.add_argument("--block-cache-delta-dtype", choices=("float32", "same"), default="float32",
+                        help="Storage dtype of the reused span updates (default float32).")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/minimax_h3_vmm")
     add_transformer_attention_argument(parser)
     add_text_encoder_arguments(parser)
@@ -141,6 +148,23 @@ def parse_args(argv=None):
         parser.error("--normalization-chunk-size must be nonnegative (0 disables chunking).")
     if args.vae_denormalize_frames is not None and args.vae_denormalize_frames < 1:
         parser.error("--vae-denormalize-frames must be a positive frame count.")
+    if (args.block_cache_spans is None) != (args.block_cache_reuse_forwards is None):
+        parser.error("--block-cache-spans and --block-cache-reuse-forwards must be given together.")
+    if args.block_cache_spans is not None:
+        if args.inplace_residuals:
+            parser.error("--block-cache-spans keeps block inputs, which --inplace-residuals overwrites.")
+        if args.build_ddo_profile:
+            parser.error("A VMM profile build runs a short schedule; build it without --block-cache-spans.")
+        from block_cache import BlockCachePolicy, parse_index_list, parse_spans
+        try:
+            args.block_cache_policy = BlockCachePolicy(
+                spans=parse_spans(args.block_cache_spans),
+                reuse_forwards=parse_index_list(args.block_cache_reuse_forwards),
+                delta_dtype=args.block_cache_delta_dtype).to_dict()  # plain data for the recorded controls
+        except ValueError as error:
+            parser.error(str(error))
+    else:
+        args.block_cache_policy = None
     if args.vae_resident_decoder and args.vae_stream:
         parser.error("--vae-resident-decoder replaces the VAE Leaf; it cannot be combined with --vae-stream.")
     resolve_vmm_profile(parser, args, workload_profile_name(
@@ -260,7 +284,8 @@ def main(argv=None, transformer_observer=None):
                                 "feed_forward_chunk_size": args.feed_forward_chunk_size,
                                 "normalization_chunk_size": args.normalization_chunk_size,
                                 "inplace_residuals": args.inplace_residuals,
-                                "rotary_without_concat": args.rotary_without_concat},
+                                "rotary_without_concat": args.rotary_without_concat,
+                                "block_cache_policy": args.block_cache_policy},
         "diffusers_source": diffusers.__file__,
     }
 
@@ -403,6 +428,13 @@ def main(argv=None, transformer_observer=None):
             )
         if transformer_observer is not None:
             transformer_observer.attach(transformer)
+        block_cache = None
+        if args.block_cache_policy is not None:
+            from block_cache import BlockCachePolicy, apply_block_cache
+
+            # Attached after DDO, so the skipped blocks' submodule hooks simply do not run on reuse forwards.
+            block_cache = apply_block_cache(transformer, transformer.transformer_blocks,
+                                            BlockCachePolicy.from_dict(args.block_cache_policy))
         with result.cleanup_on_error():
             with run.phase("denoise"):
                 last_callback = time.perf_counter()
@@ -443,6 +475,10 @@ def main(argv=None, transformer_observer=None):
             if transformer_observer is not None:
                 metrics["block_influence"] = transformer_observer.report()
                 transformer_observer.detach()
+            if block_cache is not None:
+                metrics["block_cache"] = block_cache.report()
+                block_cache.remove()
+                del block_cache
             with run.phase("collect_transformer"):
                 run.report(result.metrics_snapshot(collect_completed=True,
                                                    execution_timing=timer if args.ddo_gpu_timing else None),
