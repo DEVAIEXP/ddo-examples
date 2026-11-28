@@ -116,6 +116,9 @@ def parse_args(argv=None):
     parser.add_argument("--inplace-residuals", action="store_true",
                         help="Add each transformer block's gated residuals into its input during inference instead "
                              "of new sequence-sized tensors (exact; off by default).")
+    parser.add_argument("--rotary-without-concat", action="store_true",
+                        help="Apply RoPE into one output instead of assembling it with torch.cat (exact; refs "
+                             "huggingface/diffusers#15401; off by default).")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/minimax_h3_vmm")
     add_transformer_attention_argument(parser)
     add_text_encoder_arguments(parser)
@@ -158,6 +161,8 @@ def transformer_profile_options(args):
         options += ("normalization_chunk_size",)
     if args.inplace_residuals:
         options += ("inplace_residuals",)
+    if args.rotary_without_concat:
+        options += ("rotary_without_concat",)
     return options
 
 
@@ -254,7 +259,8 @@ def main(argv=None, transformer_observer=None):
                                 "vae_denormalize_frames": args.vae_denormalize_frames,
                                 "feed_forward_chunk_size": args.feed_forward_chunk_size,
                                 "normalization_chunk_size": args.normalization_chunk_size,
-                                "inplace_residuals": args.inplace_residuals},
+                                "inplace_residuals": args.inplace_residuals,
+                                "rotary_without_concat": args.rotary_without_concat},
         "diffusers_source": diffusers.__file__,
     }
 
@@ -341,6 +347,8 @@ def main(argv=None, transformer_observer=None):
                 transformer.set_normalization_chunk_size(args.normalization_chunk_size)
             if args.inplace_residuals:
                 transformer.set_inplace_residuals()
+            if args.rotary_without_concat:
+                transformer.set_rotary_without_concat()
             scheduler = custom.MiniMaxH3Scheduler.from_pretrained(model, subfolder="scheduler", **loading)
             audio_scheduler = custom.MiniMaxH3Scheduler.from_pretrained(model, subfolder="audio_scheduler", **loading)
         with run.phase("prepare"):
