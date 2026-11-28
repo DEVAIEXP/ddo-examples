@@ -119,9 +119,6 @@ def parse_args(argv=None):
     parser.add_argument("--rotary-without-concat", action="store_true",
                         help="Apply RoPE into one output instead of assembling it with torch.cat (exact; refs "
                              "huggingface/diffusers#15401; off by default).")
-    parser.add_argument("--scheduler-solver", choices=("euler", "sigma_2m"), default="euler",
-                        help="Sampler update of both schedulers: euler (default, the released update) or the opt-in "
-                             "second-order multistep sigma_2m (one forward per step; changes the output).")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/minimax_h3_vmm")
     add_transformer_attention_argument(parser)
     add_text_encoder_arguments(parser)
@@ -263,8 +260,7 @@ def main(argv=None, transformer_observer=None):
                                 "feed_forward_chunk_size": args.feed_forward_chunk_size,
                                 "normalization_chunk_size": args.normalization_chunk_size,
                                 "inplace_residuals": args.inplace_residuals,
-                                "rotary_without_concat": args.rotary_without_concat,
-                                "scheduler_solver": args.scheduler_solver},
+                                "rotary_without_concat": args.rotary_without_concat},
         "diffusers_source": diffusers.__file__,
     }
 
@@ -353,10 +349,8 @@ def main(argv=None, transformer_observer=None):
                 transformer.set_inplace_residuals()
             if args.rotary_without_concat:
                 transformer.set_rotary_without_concat()
-            scheduler = custom.MiniMaxH3Scheduler.from_pretrained(model, subfolder="scheduler",
-                                                                  solver=args.scheduler_solver, **loading)
-            audio_scheduler = custom.MiniMaxH3Scheduler.from_pretrained(
-                model, subfolder="audio_scheduler", solver=args.scheduler_solver, **loading)
+            scheduler = custom.MiniMaxH3Scheduler.from_pretrained(model, subfolder="scheduler", **loading)
+            audio_scheduler = custom.MiniMaxH3Scheduler.from_pretrained(model, subfolder="audio_scheduler", **loading)
         with run.phase("prepare"):
             prepare = stage(custom.MiniMaxH3NoKeyframeAnchorsStep(), custom.MiniMaxH3PrepareLayoutStep(),
                             custom.MiniMaxH3PrepareLatentsStep(), custom.MiniMaxH3SetTimestepsStep())
