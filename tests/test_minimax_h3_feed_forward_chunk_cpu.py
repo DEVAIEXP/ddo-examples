@@ -47,6 +47,30 @@ def test_chunked_feed_forward_matches_the_whole_sequence(transformer_module, chu
             assert all(torch.allclose(a, b, rtol=1e-5, atol=1e-5) for a, b in zip(expected, observed))
 
 
+@pytest.mark.parametrize("norm_chunk,ff_chunk", [(1, None), (5, None), (10_000, None), (3, 4)])
+def test_chunked_normalization_is_bitwise_identical(transformer_module, norm_chunk, ff_chunk):
+    """Norms and modulation are per-row elementwise work, so even float32 is bitwise equal on its own; combined with
+    feed-forward chunking it matches that chunking alone."""
+    import torch
+
+    from tests.test_minimax_h3_adaln_free_load_cpu import packed_inputs, tiny_original
+
+    for dtype in (torch.float32, torch.bfloat16):
+        model = tiny_original(transformer_module).to(dtype)
+        timestep = torch.tensor([0.25, 0.75])
+        with torch.no_grad():
+            model.set_feed_forward_chunk_size(ff_chunk)
+            expected = model(**packed_inputs(timestep))
+            model.set_normalization_chunk_size(norm_chunk)
+            observed = model(**packed_inputs(timestep))
+        assert all(block.normalization_chunk_size == norm_chunk for block in model.transformer_blocks)
+        assert all(torch.equal(a, b) for a, b in zip(expected, observed))
+        model.set_normalization_chunk_size(None)
+        assert all("normalization_chunk_size" not in block.__dict__ for block in model.transformer_blocks)
+        with pytest.raises(ValueError):
+            model.set_normalization_chunk_size(0)
+
+
 def test_chunking_is_opt_in_validated_and_resettable(transformer_module):
     import torch
 

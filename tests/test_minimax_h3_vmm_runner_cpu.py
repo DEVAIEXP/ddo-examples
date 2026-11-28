@@ -33,6 +33,10 @@ def test_feed_forward_chunking_gets_its_own_profile():
     assert parse(optimized + ["--feed-forward-chunk-size", "0"]).ddo_profile == "minimax-h3-864x480x124-a1f00b14"
     chunked = parse(optimized + ["--feed-forward-chunk-size", "4096"])
     assert chunked.feed_forward_chunk_size == 4096 and chunked.ddo_profile != "minimax-h3-864x480x124-a1f00b14"
+    norm = parse(optimized + ["--normalization-chunk-size", "4096"])
+    assert norm.normalization_chunk_size == 4096
+    assert len({norm.ddo_profile, chunked.ddo_profile, "minimax-h3-864x480x124-a1f00b14"}) == 3
+    assert parse(optimized).normalization_chunk_size == 0
 
 
 def test_frame_batched_denormalization_is_opt_in_and_leaves_profile_names_alone():
@@ -65,6 +69,7 @@ def test_profile_names_follow_the_workload_and_the_transformer_options():
     ["--width", "860"],
     ["--vae-denormalize-frames", "0"],
     ["--feed-forward-chunk-size", "-1"],
+    ["--normalization-chunk-size", "-1"],
 ])
 def test_conflicting_or_unsupported_controls_are_rejected(argv):
     with pytest.raises(SystemExit):
