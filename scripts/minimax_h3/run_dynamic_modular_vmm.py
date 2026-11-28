@@ -107,6 +107,9 @@ def parse_args(argv=None):
                         help="Revert the decoded pixel normalization FRAMES frames at a time instead of as one "
                              "whole-clip float32 pass (exact; the custom blocks suggest 8; refs "
                              "huggingface/diffusers#15119).")
+    parser.add_argument("--feed-forward-chunk-size", type=int, default=0, metavar="ROWS",
+                        help="Run each transformer block's feed-forward half over ROWS packed rows at a time to "
+                             "bound its activation memory; 0 (default) keeps the whole-sequence pass.")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/minimax_h3_vmm")
     add_transformer_attention_argument(parser)
     add_text_encoder_arguments(parser)
@@ -123,6 +126,8 @@ def parse_args(argv=None):
         parser.error("--width and --height must be multiples of 32")
     if args.adaln_table is not None and not args.adaln_free_transformer:
         args.precompute_adaln = True
+    if args.feed_forward_chunk_size < 0:
+        parser.error("--feed-forward-chunk-size must be nonnegative (0 disables chunking).")
     if args.vae_denormalize_frames is not None and args.vae_denormalize_frames < 1:
         parser.error("--vae-denormalize-frames must be a positive frame count.")
     if args.vae_resident_decoder and args.vae_stream:
@@ -133,11 +138,15 @@ def parse_args(argv=None):
 
 
 def transformer_profile_options(args):
-    """Options in the VMM profile name digest; a non-default attention kernel changes the forward time, so it gets
-    its own profile, while the default keeps the digest (and the saved profiles) of runs before the option existed."""
-    if args.transformer_attention == "default":
-        return MINIMAX_TRANSFORMER_OPTIONS
-    return MINIMAX_TRANSFORMER_OPTIONS + ("transformer_attention",)
+    """Options in the VMM profile name digest. A non-default attention kernel changes the forward time and feed-forward
+    chunking changes the activation peak, so each gets its own profile, while the defaults keep the digest (and the
+    saved profiles) of runs before the options existed."""
+    options = MINIMAX_TRANSFORMER_OPTIONS
+    if args.transformer_attention != "default":
+        options += ("transformer_attention",)
+    if args.feed_forward_chunk_size:
+        options += ("feed_forward_chunk_size",)
+    return options
 
 
 def profile_build_grid_points():
@@ -230,7 +239,8 @@ def main(argv=None, transformer_observer=None):
                                 "adaln_free_transformer": args.adaln_free_transformer,
                                 "adaln_table": str(args.adaln_table) if args.adaln_table else None,
                                 "vae_offload_decoded_chunks": args.vae_offload_decoded_chunks,
-                                "vae_denormalize_frames": args.vae_denormalize_frames},
+                                "vae_denormalize_frames": args.vae_denormalize_frames,
+                                "feed_forward_chunk_size": args.feed_forward_chunk_size},
         "diffusers_source": diffusers.__file__,
     }
 
@@ -311,6 +321,8 @@ def main(argv=None, transformer_observer=None):
             run.report(loaded.inspect_vmm_component(component="transformer"), "transformer_preflight")
             del loaded
             metrics["transformer_class"] = type(transformer).__name__
+            if args.feed_forward_chunk_size:
+                transformer.set_feed_forward_chunk_size(args.feed_forward_chunk_size)
             scheduler = custom.MiniMaxH3Scheduler.from_pretrained(model, subfolder="scheduler", **loading)
             audio_scheduler = custom.MiniMaxH3Scheduler.from_pretrained(model, subfolder="audio_scheduler", **loading)
         with run.phase("prepare"):

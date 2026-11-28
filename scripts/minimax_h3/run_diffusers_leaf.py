@@ -94,11 +94,16 @@ def parse_args(argv=None):
                         help="Revert the decoded pixel normalization FRAMES frames at a time instead of as one "
                              "whole-clip float32 pass (exact; the custom blocks suggest 8; refs "
                              "huggingface/diffusers#15119).")
+    parser.add_argument("--feed-forward-chunk-size", type=int, default=0, metavar="ROWS",
+                        help="Run each transformer block's feed-forward half over ROWS packed rows at a time to "
+                             "bound its activation memory; 0 (default) keeps the whole-sequence pass.")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/minimax_h3_diffusers_leaf")
     args = parse_common_arguments(parser, argv, canonical_video=True,
                                   purge_phases=("before_run", "before_transformer", "after_run"))
     if args.steps < 1:
         parser.error("--steps must be at least 1")
+    if args.feed_forward_chunk_size < 0:
+        parser.error("--feed-forward-chunk-size must be nonnegative (0 disables chunking).")
     if args.vae_denormalize_frames is not None and args.vae_denormalize_frames < 1:
         parser.error("--vae-denormalize-frames must be a positive frame count.")
     if args.width % 32 or args.height % 32:
@@ -190,7 +195,8 @@ def main():
                                 "vae_stream": args.vae_stream,
                                 "vae_offload_decoded_chunks": args.vae_offload_decoded_chunks,
                                 "vae_resident_decoder": args.vae_resident_decoder,
-                                "vae_denormalize_frames": args.vae_denormalize_frames},
+                                "vae_denormalize_frames": args.vae_denormalize_frames,
+                                "feed_forward_chunk_size": args.feed_forward_chunk_size},
         "diffusers_source": diffusers.__file__,
     }
 
@@ -254,6 +260,8 @@ def main():
                                         pretrained_model_name_or_path=model, subfolder="transformer").load(
                 dtype=dtype, low_cpu_mem_usage=True, **loading).eval()
             metrics["transformer_class"] = type(transformer).__name__
+            if args.feed_forward_chunk_size:
+                transformer.set_feed_forward_chunk_size(args.feed_forward_chunk_size)
             scheduler = custom.MiniMaxH3Scheduler.from_pretrained(model, subfolder="scheduler", **loading)
             audio_scheduler = custom.MiniMaxH3Scheduler.from_pretrained(model, subfolder="audio_scheduler", **loading)
         with run.phase("prepare"):
