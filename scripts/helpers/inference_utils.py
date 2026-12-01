@@ -223,27 +223,79 @@ class PeakMemoryMonitor:
         return self.peak_vram, self.peak_ram
 
 
-def nvidia_driver_versions():
+_NVIDIA_SMI_QUERY = 'index,driver_version,pcie.link.width.current,pcie.link.width.max,pcie.link.gen.max'
+
+
+def _nvidia_smi_value(value):
+    value = value.strip()
+    return None if value in ('', 'N/A', '[N/A]') or value.startswith('[') else value
+
+
+def nvidia_gpu_rows():
+    """One ``nvidia-smi`` query: per GPU index, driver and PCIe link fields (``None`` if unavailable)."""
     try:
         result = subprocess.run(
-            ['nvidia-smi', '--query-gpu=index,driver_version', '--format=csv,noheader,nounits'],
+            ['nvidia-smi', f'--query-gpu={_NVIDIA_SMI_QUERY}', '--format=csv,noheader,nounits'],
             capture_output=True, text=True, errors='replace', check=True, timeout=3,
             creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
         )
     except (OSError, subprocess.SubprocessError):
         return None
+    rows = []
+    for row in csv.reader(result.stdout.splitlines()):
+        if len(row) < 2 or not row[0].strip().isdigit():
+            continue
+        values = [_nvidia_smi_value(value) for value in row[1:5]]
+        values += [None] * (4 - len(values))
+        rows.append({'index': row[0].strip(), 'driver': values[0], 'width': values[1],
+                     'width_max': values[2], 'gen_max': values[3]})
+    return rows
+
+
+def nvidia_driver_versions(rows=None):
+    rows = nvidia_gpu_rows() if rows is None else rows
     versions = [
-        {'nvidia_smi_index': row[0].strip(), 'driver_version': row[1].strip()}
-        for row in csv.reader(result.stdout.splitlines()) if len(row) == 2 and row[0].strip().isdigit() and row[1].strip() not in ('', 'N/A', '[N/A]')
+        {'nvidia_smi_index': row['index'], 'driver_version': row['driver']}
+        for row in rows or () if row['driver'] is not None
     ]
     return versions or None
 
 
+def nvidia_pcie_links(rows=None):
+    """PCIe link width when the run starts. The link generation drops while the GPU is idle, so only the
+    maximum generation is recorded; a width below the maximum means the link trained narrower at boot
+    (a host-to-device bandwidth limit that changes transfer-bound timings)."""
+    rows = nvidia_gpu_rows() if rows is None else rows
+    links = []
+    for row in rows or ():
+        if not (row['width'] or '').isdigit() or not (row['width_max'] or '').isdigit():
+            continue
+        width, width_max = int(row['width']), int(row['width_max'])
+        links.append({'nvidia_smi_index': row['index'], 'width': width, 'width_max': width_max,
+                      'gen_max': int(row['gen_max']) if (row['gen_max'] or '').isdigit() else None,
+                      'reduced_width': width < width_max, 'observation': 'run_start'})
+    return links or None
+
+
+def _pcie_summary(link):
+    text = f"PCIe x{link['width']}"
+    if link['reduced_width']:
+        text += f" (REDUCED, max x{link['width_max']}: transfer-bound timings are not comparable)"
+    return text
+
+
 def record_nvidia_driver(metrics):
-    drivers = nvidia_driver_versions()
+    rows = nvidia_gpu_rows()
+    drivers = nvidia_driver_versions(rows)
+    links = nvidia_pcie_links(rows)
     metrics["nvidia_driver_versions"] = drivers
+    metrics["nvidia_pcie_links"] = links
+    link_by_index = {link['nvidia_smi_index']: link for link in links or ()}
     summary = ', '.join(
-        f"GPU {entry['nvidia_smi_index']} {entry['driver_version']}" for entry in drivers or ()
+        f"GPU {entry['nvidia_smi_index']} {entry['driver_version']}"
+        + (f", {_pcie_summary(link_by_index[entry['nvidia_smi_index']])}"
+           if entry['nvidia_smi_index'] in link_by_index else "")
+        for entry in drivers or ()
     )
     print(f"  [system] NVIDIA driver: {summary or 'unavailable'}", flush=True)
 

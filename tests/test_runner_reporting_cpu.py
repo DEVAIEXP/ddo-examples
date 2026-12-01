@@ -71,6 +71,30 @@ def test_driver_report_precedes_tracker_clock(monkeypatch, capsys, available):
     assert ("GPU 0 617.42" if available else "unavailable") in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("stdout, link, printed", [
+    ("0, 617.42, 16, 16, 4\n", {"width": 16, "width_max": 16, "gen_max": 4, "reduced_width": False},
+     "GPU 0 617.42, PCIe x16"),
+    ("0, 617.42, 8, 16, 4\n", {"width": 8, "width_max": 16, "gen_max": 4, "reduced_width": True},
+     "GPU 0 617.42, PCIe x8 (REDUCED, max x16"),
+    ("0, 617.42, [N/A], [N/A], [N/A]\n", None, "GPU 0 617.42\n"),
+])
+def test_driver_report_shows_the_pcie_link_width(monkeypatch, capsys, stdout, link, printed):
+    calls = []
+
+    def query(command, **kwargs):
+        calls.append(command)
+        return SimpleNamespace(stdout=stdout)
+
+    monkeypatch.setattr(inference_utils.subprocess, "run", query)
+    metrics = {}
+    inference_utils.record_nvidia_driver(metrics)
+    assert len(calls) == 1  # driver and link share one nvidia-smi query
+    assert metrics["nvidia_driver_versions"] == [{"nvidia_smi_index": "0", "driver_version": "617.42"}]
+    expected = None if link is None else [{"nvidia_smi_index": "0", **link, "observation": "run_start"}]
+    assert metrics["nvidia_pcie_links"] == expected
+    assert printed in capsys.readouterr().out
+
+
 def test_reporting_defaults_are_opt_in_for_cuda_and_purge(tmp_path):
     args = arguments(tmp_path)
     assert args.memory_monitor == "rss"

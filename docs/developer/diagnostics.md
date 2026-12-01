@@ -28,6 +28,14 @@ timer starts. The saved `nvidia_driver_versions` field identifies the result;
 an unavailable query stays unavailable. Do not move driver discovery into a
 measured phase.
 
+The same `nvidia-smi` query records the PCIe link width at run start in
+`nvidia_pcie_links` (`width`, `width_max`, `gen_max`, `reduced_width`) and
+prints it next to the driver, for example `PCIe x16`. A link can train
+narrower than its maximum at boot; a reduced width halves host-to-device
+bandwidth and slows transfer-bound recipes, so their timings are not comparable
+with full-width runs. The current link generation is not recorded because it
+drops while the GPU is idle.
+
 Record the monitor type: RSS and USS are not interchangeable. Absolute sampled
 driver GPU usage differs from baseline-relative GPU deltas and PyTorch
 allocated/reserved bytes. Missing data is unavailable, never zero.

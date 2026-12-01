@@ -284,6 +284,10 @@ synchronized GPU timings. See [metric labels](../benchmarks/glossary.md).
 Runners print the NVIDIA driver version and record it as
 `nvidia_driver_versions`. Driver discovery happens before the tracked inference
 interval, so its subprocess time is excluded from inference latency.
+The same line shows the GPU's PCIe link width, for example
+`NVIDIA driver: GPU 0 617.42, PCIe x16`, recorded as `nvidia_pcie_links`. When
+the link trained narrower than its maximum, the line says `REDUCED`: timings of
+recipes that stream weights are then not comparable with full-width runs.
 All listed LTX image/video and Qwen runners accept `--memory-monitor rss` and
 `--memory-monitor full` and pass the choice to the shared monitor. Defaults
 remain runner-specific to preserve existing recipes; select a mode explicitly
