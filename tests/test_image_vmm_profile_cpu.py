@@ -52,7 +52,7 @@ def test_native_encoder_config_enables_native_transport():
     from scripts.helpers.text_encoder_route import native_text_encoder_config
 
     config = native_text_encoder_config(DynamicOffloadConfig(vmm_native_transport=False), 4.0)
-    assert config.vmm_native_transport is True and config.vmm_component_tensor_ownership is True
+    assert config.vmm_native_transport is True
     assert config.vmm_resident_weight_budget_gb == 4.0 and config.profile_name is None
 
 

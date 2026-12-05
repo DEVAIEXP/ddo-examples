@@ -39,6 +39,12 @@ from scripts.helpers.attention_backend import add_attention_backend_argument, sd
 # Options that change the transformer activation peak (VMM profile name digest).
 QWEN_ACTIVATION_OPTIONS = ("variant", "attention_backend")
 
+
+def transformer_offload_config(config):
+    """Use the transport selected by DDO for this runtime."""
+    return config
+
+
 def parse_args(argv=None):
     from diffusers_dynamic_offloader import add_dynamic_offload_arguments
 
@@ -202,6 +208,7 @@ def main():
     device, dtype = "cuda:0", torch.bfloat16
     route = resolve_dynamic_offload_backend(args.ddo_backend, args.ddo_preset)
     config = apply_execution_backing_reclaim(route.build_config_from_args(args), args)
+    transformer_config = transformer_offload_config(config)
     route_description = {"backend": route.backend, "preset": route.effective_preset}
     metrics = {
         "runner": Path(__file__).stem,
@@ -310,7 +317,7 @@ def main():
                 subfolder="transformer",
                 torch_dtype=dtype,
                 low_cpu_mem_usage=True,
-                dynamic_offload_config=config,
+                dynamic_offload_config=transformer_config,
                 apply_dynamic=False,
                 **loading,
             )
@@ -323,7 +330,7 @@ def main():
             result = enable_offload(
                 transformer,
                 component="transformer",
-                config=config,
+                config=transformer_config,
                 route="dynamic_offload",
                 execution_device=device,
                 use_environment=False,
@@ -427,8 +434,6 @@ def main():
                 vae_config = replace(
                     config,
                     vmm_native_transport=True,
-                    vmm_component_tensor_ownership=True,
-                    vmm_execution_auxiliary_ownership=False,
                     vmm_float8_weight_only=False,
                     vmm_module_pattern=".*",
                     vmm_resident_weight_budget_gb=args.vae_vmm_resident_weight_budget_gb,

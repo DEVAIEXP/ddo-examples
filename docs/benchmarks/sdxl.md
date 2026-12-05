@@ -5,8 +5,8 @@
 > **Experimental, development build.** These rows were measured with DDO from
 > the development branch that follows `0.1.0rc5` and with Diffusers 0.43.0. The
 > SDXL DDO linear runner uses DDO options that the published `0.1.0rc5` package
-> does not include, and the `vmm_fast` row uses the `0.1.0rc6.dev4` development
-> candidates of DDO and the allocator. Windows is the only measured platform.
+> does not include, and the `vmm_fast` row uses the DDO `0.1.0rc6.dev8` and
+> allocator `0.1.0rc6.dev13` development candidates. Windows is the only measured platform.
 
 Times are seconds. GPU peaks are sampled absolute driver usage, and RAM
 peaks are process RSS, both in GiB. See the [measurement glossary](glossary.md).
@@ -49,7 +49,7 @@ other models' `vmm_fast` rows do.
 | [Official Diffusers Leaf + `record_stream`](sdxl-details.md#windows-1024-leaf-record-stream) | official leaf hooks | Leaf | Resident | 49.18&nbsp;🟢&nbsp;↓ | 5.44 | 6.48 |
 | [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | none (resident) | Resident | Resident | 28.23&nbsp;🟢&nbsp;↓ | 6.78&nbsp;🔴&nbsp;↑ | 5.96&nbsp;🟢&nbsp;↓ |
 | [`one_shot_fast`](sdxl-details.md#windows-1024-one-shot-fast) | linear_runtime | Leaf | Resident | 31.10&nbsp;🟢&nbsp;↓ | 5.44 | 7.52&nbsp;🔴&nbsp;↑ |
-| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | vmm_fast_runtime | Native VMM | Native VMM | 22.45&nbsp;🟢&nbsp;↓ | 6.07&nbsp;🔴&nbsp;↑ | 6.93&nbsp;🔴&nbsp;↑ |
+| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | vmm_fast_runtime | Native VMM | Native VMM | 22.75&nbsp;🟢&nbsp;↓ | 6.07&nbsp;🔴&nbsp;↑ | 6.93&nbsp;🔴&nbsp;↑ |
 
 #### Denoising
 
@@ -59,7 +59,7 @@ other models' `vmm_fast` rows do.
 | [Official Diffusers Leaf + `record_stream`](sdxl-details.md#windows-1024-leaf-record-stream) | 46.39&nbsp;🟢&nbsp;↓ | 1.55&nbsp;🟢&nbsp;↓ | 1.54&nbsp;🔴&nbsp;↑ | 6.48 |
 | [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 16.77&nbsp;🟢&nbsp;↓ | 0.56&nbsp;🟢&nbsp;↓ | 6.78&nbsp;🔴&nbsp;↑ | 1.45&nbsp;🟢&nbsp;↓ |
 | [`one_shot_fast`](sdxl-details.md#windows-1024-one-shot-fast) | 23.87&nbsp;🟢&nbsp;↓ | 0.80&nbsp;🟢&nbsp;↓ | 4.24&nbsp;🔴&nbsp;↑ | 4.30&nbsp;🟢&nbsp;↓ |
-| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 17.82&nbsp;🟢&nbsp;↓ | 0.59&nbsp;🟢&nbsp;↓ | 6.07&nbsp;🔴&nbsp;↑ | 6.92&nbsp;🔴&nbsp;↑ |
+| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 17.41&nbsp;🟢&nbsp;↓ | 0.58&nbsp;🟢&nbsp;↓ | 6.07&nbsp;🔴&nbsp;↑ | 6.93&nbsp;🔴&nbsp;↑ |
 
 #### VAE decode
 
@@ -69,7 +69,7 @@ other models' `vmm_fast` rows do.
 | [Official Diffusers Leaf + `record_stream`](sdxl-details.md#windows-1024-leaf-record-stream) | 0.53&nbsp;🟢&nbsp;↓ | 5.44 | 1.70&nbsp;🟢&nbsp;↓ |
 | [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.56&nbsp;🔴&nbsp;↑ | 5.42&nbsp;🟢&nbsp;↓ | 1.50&nbsp;🟢&nbsp;↓ |
 | [`one_shot_fast`](sdxl-details.md#windows-1024-one-shot-fast) | 0.52&nbsp;🟢&nbsp;↓ | 5.44 | 4.31&nbsp;🔴&nbsp;↑ |
-| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.52&nbsp;🟢&nbsp;↓ | 3.93&nbsp;🟢&nbsp;↓ | 2.30&nbsp;🔴&nbsp;↑ |
+| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.52&nbsp;🟢&nbsp;↓ | 3.94&nbsp;🟢&nbsp;↓ | 2.31&nbsp;🔴&nbsp;↑ |
 
 ## Recommendations
 
@@ -78,7 +78,7 @@ other models' `vmm_fast` rows do.
   fastest denoising. Offloading is for workloads that do not fit, such as added
   control models, higher resolutions or smaller GPUs.
 - **With the native runtime, `vmm_fast` with a residency profile came close to
-  resident.** It denoised within 7% of the `off` preset with 0.71 GiB less GPU
+  resident.** It denoised within 4% of the `off` preset with 0.71 GiB less GPU
   memory at the denoising peak, at a higher RSS, with the text encoders and VAE
   also on native VMM. Its profile kept the whole UNet resident; see
   [why its UNet streams in small units](sdxl-details.md#windows-1024-vmm-fast).

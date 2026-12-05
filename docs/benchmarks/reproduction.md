@@ -209,6 +209,98 @@ The preview shows the selected platform's encoder, transformer and VAE routes,
 purge policy and exact-streaming decode settings. See the
 [video results](ltx23-video.md) and [manual video recipes](../user/ltx2-video.md).
 
+<a id="minimax-h3-series"></a>
+
+### MiniMax-H3 1280×704 series
+
+The `runtime` family runs the official Leaf control and DDO `vmm_fast` with
+unmodified custom blocks; the `vmm-fast` summary records whether its MP4 equals
+the Leaf MP4. The `model-features` family runs the exact recipe, the fast
+recipe and both with the experimental INT8 transformer:
+
+```shell
+python -B benchmarks/run_benchmark.py --platform windows --recipe minimax-h3-1280 --family runtime --ffmpeg-bin "C:/ffmpeg/bin"
+python -B benchmarks/run_benchmark.py --platform windows --recipe minimax-h3-1280 --family model-features --int8-checkpoint D:/models/MiniMax-H3-int8-g128 --ffmpeg-bin "C:/ffmpeg/bin"
+```
+
+The `precision` family runs the saved third-party SDNQ INT8 transformer
+`OzzyGT/MiniMax_H3_sdnq_dynamic_8bit` on DDO's `sdnq_runtime`, with the same
+exact and fast options (`sdnq-int8-exact`, `sdnq-int8-fast`). Like the other
+SDNQ comparisons, each case first builds and validates its own SDNQ profile
+with two forwards, and the text encoder uses official Leaf offload. Only the
+transformer of the pinned revision is fetched; pass `--sdnq-model-path` for a
+snapshot stored elsewhere:
+
+```shell
+python -B benchmarks/run_benchmark.py --platform windows --recipe minimax-h3-1280 --family precision --ffmpeg-bin "C:/ffmpeg/bin"
+```
+
+The `attention` family runs the fast recipe, in BF16 and with the INT8
+transformer, with SageAttention (`fast-recipe-sage`, `fast-recipe-int8-sage`) or
+Sol-Attn (`fast-recipe-sol-attn`, `fast-recipe-int8-sol-attn`) instead of
+FlashAttention 2. Each command equals its fast-recipe case except
+`--transformer-attention`, and a stage is refused unless the report shows that
+kernel applied. SageAttention needs the `sage` extra; Sol-Attn needs the
+`flash-attn` and `kernels` extras. The Sol-Attn cases generate a different
+scene and are kept for comparison only:
+
+```shell
+python -B benchmarks/run_benchmark.py --platform windows --recipe minimax-h3-1280 --family attention --int8-checkpoint D:/models/MiniMax-H3-int8-g128 --ffmpeg-bin "C:/ffmpeg/bin"
+```
+
+The `reference` family runs the `ref2va` workflow on the `transformer_ref`
+partition with the exact recipe options, in BF16 (`ref2va-exact`) and with the
+INT8 transformer (`ref2va-exact-int8`). The recipe ships no media: pass your own
+image reference, audio reference and a UTF-8 prompt file in the model's
+reference format that cites `<Picture 1>` and `<Audio 1>`. Results therefore
+depend on your media. The INT8 case needs the `transformer_ref` partition
+converted with `--subfolder transformer_ref` into the same root:
+
+```shell
+python -B benchmarks/run_benchmark.py --platform windows --recipe minimax-h3-1280 --family reference --reference-image IMAGE --reference-audio AUDIO --reference-prompt-file PROMPT.txt --int8-checkpoint D:/models/MiniMax-H3-int8-g128 --ffmpeg-bin "C:/ffmpeg/bin"
+```
+
+The BF16 case keeps the 4096-row chunks of the `t2va` rows; the INT8 case uses
+2048-row chunks, because with 4096 its `ref2va` denoise filled the card. The
+BF16 forward time did not change with the chunk size, but the output is only
+reproducible bit for bit with the chunk it was measured with. The
+`transformer_ref` partition has its own AdaLN table, computed by a first
+864×480 stage when missing. Every `vmm_fast` case of the series, `t2va` or
+`ref2va`, is refused when the report shows another workflow or partition than
+planned.
+
+Unlike the `vmm-fast` cases of the other models, the MiniMax-H3 `vmm_fast`
+cases run without a residency calibration, at the transformer's structural
+floor (about 0.93 GiB resident). The denoise of this model is compute-bound:
+at 1280×704 a forward computes for about 111 s, while streaming the roughly
+40 GB of BF16 transformer weights it reads takes about 2 s over PCIe 4.0 x16,
+and DDO's prefetch overlaps that transfer with the computation. Keeping more
+weights resident therefore saves almost no time and takes device memory the
+high-resolution activations need. When the model was calibrated at 864×480,
+the higher-residency candidate was not faster than the floor (35.89 s against
+35.76 s per forward), so the calibration kept the floor, and probing that
+candidate raised the GPU peak to 7.81 GiB. The published MiniMax-H3 rows were
+measured the same way. The SDNQ cases still build and validate their own
+profile: without one, the packed runtime kept 5.0 GiB of weights resident and
+the activations no longer fit (about 221 s per forward at 864×480); its
+calibrated profile kept 0 GiB resident.
+
+Use `--platform linux` on Linux; the measured Linux rows were run this way. The
+`--case` selection is part of the session identity: to continue an
+interrupted session with `--session-action continue`, repeat the original
+selection, and the controller skips the cases already completed. On an 8 GiB
+card, close other GPU applications before the `ref2va` INT8 case. The INT8 cases need a transformer converted
+once as described in the
+[MiniMax-H3 guide](../user/minimax-h3.md#int8-transformer-experimental); select
+a BF16 `--case` to run without it. The feature, attention and SDNQ cases load a saved
+AdaLN table; when it does not exist yet, the first case adds a short 864×480
+stage that computes it. A stage is refused when the GPU link was below its full PCIe
+width, when DDO reports a fault, plan mismatch or transport failure, or when the
+MP4 does not have 124 frames at the planned size with an audio stream. Each run
+takes about 12 to 85 minutes on the measured machine (`ref2va` about 45 to 75
+minutes with one image reference); see the
+[MiniMax-H3 results](minimax-h3.md).
+
 <a id="windows-ltx-image-sdnq-int4"></a>
 <a id="qwen-saved-sdnq-int4-pair"></a>
 <a id="ltx-video-saved-sdnq-int4-pair"></a>

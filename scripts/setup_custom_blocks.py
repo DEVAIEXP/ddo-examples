@@ -8,6 +8,7 @@ BLOCKS = (
     ("ltx2_image", "https://huggingface.co/elismasilva/ltx2.3_image_custom_blocks"),
     ("ltx2_video", "https://huggingface.co/elismasilva/ltx2.3_video_custom_blocks"),
     ("qwen_image_21", "https://huggingface.co/elismasilva/qwen_image_2.1_custom_blocks"),
+    ("minimax_h3", "https://huggingface.co/elismasilva/minimax_h3_video_custom_blocks"),
 )
 
 def prepare(revision=None, models=None):
@@ -41,7 +42,7 @@ def prepare(revision=None, models=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", action="append", choices=[name for name, _ in BLOCKS],
-                        help="Prepare only this model (repeatable); default: all three.")
+                        help="Prepare only this model (repeatable); default: all models.")
     parser.add_argument("--revision", help="Optional code revision; use --model to pin one repository.")
     args = parser.parse_args()
     prepare(revision=args.revision, models=args.model)

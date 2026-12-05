@@ -37,6 +37,10 @@ kernels = [
     "triton>=3.7,<3.8 ; sys_platform == 'linux'",
 ]
 sdnq = ["sdnq"]
+# Community Windows build of the Apache-2.0 thu-ml/SageAttention 2.2.0 (CUDA 13, Torch >= 2.10, stable ABI).
+sage = [
+    "sageattention @ https://github.com/woct0rdho/SageAttention/releases/download/v2.2.0-windows.post6/sageattention-2.2.0+cu130torch2.10.0andhigher.post6-cp310-abi3-win_amd64.whl ; sys_platform == 'win32'",
+]
 flash-attn = [
     "flash-attn @ https://huggingface.co/ussoewwin/Flash-Attention-2_for_Windows/resolve/main/flash_attn-2.9.1%2Bcu132torch2.12.1cxx11abiTRUE-cp312-cp312-win_amd64.whl ; sys_platform == 'win32' and python_version == '3.12'",
     "flash-attn @ https://github.com/DEVAIEXP/ddo-examples/releases/download/flash-attn-2.8.3-torch2.12.1-cu132-cp312/flash_attn-2.8.3.post2-cp312-cp312-linux_x86_64.whl ; sys_platform == 'linux' and platform_machine == 'x86_64' and python_version == '3.12' and 'microsoft' in platform_release",

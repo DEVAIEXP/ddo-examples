@@ -2,7 +2,8 @@
 
 Model-specific Modular Diffusers runners and measured comparisons using
 [DDO](https://github.com/DEVAIEXP/diffusers-dynamic-offloader), covering LTX 2.3
-image, LTX 2.3 video/audio and Qwen Image 2.1.
+image, LTX 2.3 video/audio, Qwen Image 2.1 and, experimentally, MiniMax-H3
+video/audio.
 
 DDO manages how model weights are loaded and moved into GPU memory, while
 Diffusers and the model's backend perform the calculations. DDO provides two
@@ -38,8 +39,8 @@ for its dependencies and selected validation scope.
 ## Benchmarks
 
 See the [benchmark overview](docs/benchmarks/README.md) for measured latency
-and memory comparisons across LTX 2.3 image, LTX 2.3 video/audio and Qwen Image
-2.1. It brings together summaries, recommendations and links to platform results,
+and memory comparisons across LTX 2.3 image, LTX 2.3 video/audio, Qwen Image
+2.1 and MiniMax-H3 video/audio. It brings together summaries, recommendations and links to platform results,
 phase measurements and reproducible recipes.
 
 ## Develop or contribute

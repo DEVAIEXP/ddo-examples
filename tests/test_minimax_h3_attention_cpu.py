@@ -110,8 +110,10 @@ def test_default_changes_nothing_and_diffusers_backends_reset_after_errors():
     assert model.events == [("backend", "_native_cudnn"), ("reset_backend",)]
     with transformer_attention(model, "flash-attn2", metrics) as record:
         assert record["diffusers_backend"] == "flash" and record["applied"]
+    with transformer_attention(model, "sage", metrics) as record:
+        assert record["diffusers_backend"] == "_sage_qk_int8_pv_fp16_cuda" and record["applied"]
     with pytest.raises(ValueError):
-        with transformer_attention(model, "sage", metrics):
+        with transformer_attention(model, "unknown-kernel", metrics):
             pass
 
 

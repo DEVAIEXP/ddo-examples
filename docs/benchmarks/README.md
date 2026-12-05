@@ -1,7 +1,7 @@
 # Benchmark overview
 
 Compare measured runtime, latency and memory for LTX 2.3 image, LTX 2.3
-video/audio and Qwen Image 2.1. Results are grouped by platform and workload;
+video/audio, Qwen Image 2.1 and MiniMax-H3 video/audio. Results are grouped by platform and workload;
 no universal ranking is implied. Start with the Windows summaries below, then
 open a model's results for native Linux, WSL, attention and precision comparisons.
 
@@ -10,6 +10,7 @@ open a model's results for native Linux, WSL, attention and precision comparison
 | LTX 2.3 image | [Results and recommendations](ltx23-image.md) | [Phase measurements](ltx23-image-phases.md) | [Scenario details](ltx23-image-details.md) |
 | LTX 2.3 video | [Results and recommendations](ltx23-video.md) | [Phase measurements](ltx23-video-phases.md) | [Scenario details](ltx23-video-details.md) |
 | Qwen Image 2.1 | [Results and recommendations](qwen-image-21.md) | [Phase measurements](qwen-image-21-phases.md) | [Scenario details](qwen-image-21-details.md) |
+| MiniMax-H3 video | [Results and recommendations](minimax-h3.md) | [Phase measurements](minimax-h3-phases.md) | [Scenario details](minimax-h3-details.md) |
 | Stable Diffusion XL | [Results and recommendations](sdxl.md) | [Phase measurements](sdxl-phases.md) | [Scenario details](sdxl-details.md) |
 
 See the [benchmark gallery](gallery.md) for one validated output per model.
@@ -150,6 +151,36 @@ Linux Qwen VMM Fast with native encoder and VAE took 53.98 s, with
 Its cuDNN SDPA variant took 55.06 s, compared with 53.98 s for default
 SDPA, and produced different RGB pixels.
 
+### MiniMax-H3 video and audio — 1280×704, 124 frames, 20 grid points
+
+Speech close-up prompt, seed 2236370900, Diffusers 0.43.0 and DDO/allocator
+`0.1.0rc6` development candidates. The 33 B transformer and the 33 B text
+encoder are streamed in every row. The first two rows use unmodified custom
+blocks and write the same MP4 file; the later rows add model options on DDO.
+
+| Case | Denoise (s) | Average (s/forward) | VAE decode (s) | Full run latency (s) | Full run peak GPU (absolute, GiB) | Full run peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Official Leaf, unmodified blocks](minimax-h3-details.md#hires-1280-official-leaf) (reference) | 4528.90 | 238.36 | 410.66 | 5004.75 | 8.00 | 57.01 |
+| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 4185.16&nbsp;🟢&nbsp;↓ | 220.27&nbsp;🟢&nbsp;↓ | 388.99&nbsp;🟢&nbsp;↓ | 4623.35&nbsp;🟢&nbsp;↓ | 8.00 | 27.54&nbsp;🟢&nbsp;↓ |
+| [`vmm_fast`, exact recipe](minimax-h3-details.md#hires-1280-exact-recipe) | 2114.09&nbsp;🟢&nbsp;↓ | 111.27&nbsp;🟢&nbsp;↓ | 81.56&nbsp;🟢&nbsp;↓ | 2231.94&nbsp;🟢&nbsp;↓ | 6.93&nbsp;🟢&nbsp;↓ | 26.91&nbsp;🟢&nbsp;↓ |
+| [`vmm_fast`, fast recipe](minimax-h3-details.md#hires-1280-fast-recipe) (approximate) | 1429.82&nbsp;🟢&nbsp;↓ | 75.25&nbsp;🟢&nbsp;↓ | 81.57&nbsp;🟢&nbsp;↓ | 1550.76&nbsp;🟢&nbsp;↓ | 6.93&nbsp;🟢&nbsp;↓ | 26.92&nbsp;🟢&nbsp;↓ |
+| [`vmm_fast`, fast recipe + INT8 transformer](minimax-h3-details.md#hires-1280-int8-fast) (approximate, experimental) | 1131.42&nbsp;🟢&nbsp;↓ | 59.55&nbsp;🟢&nbsp;↓ | 81.90&nbsp;🟢&nbsp;↓ | 1249.68&nbsp;🟢&nbsp;↓ | 7.08&nbsp;🟢&nbsp;↓ | 26.86&nbsp;🟢&nbsp;↓ |
+| [`vmm_fast`, fast recipe + INT8 transformer, SageAttention](minimax-h3-details.md#hires-1280-int8-fast-sage) (approximate, experimental) | 860.00&nbsp;🟢&nbsp;↓ | 45.26&nbsp;🟢&nbsp;↓ | 81.24&nbsp;🟢&nbsp;↓ | 979.11&nbsp;🟢&nbsp;↓ | 7.47&nbsp;🟢&nbsp;↓ | 26.86&nbsp;🟢&nbsp;↓ |
+
+Without model options both runtimes filled the 8 GiB GPU and forwards became
+irregular. The exact recipe adds exact custom-block options, including
+feed-forward and normalization chunking that keep the activations inside the
+card; at this size its video differs from Leaf by BF16 rounding in the last
+feed-forward chunk. The fast recipe adds FlashAttention 2 and a block step
+cache; the INT8 transformer computes the block linears in INT8. Both change the
+video at content level. Replacing FlashAttention 2 with SageAttention shortened
+the fast recipe by a further 17.0-21.7% and kept the scene; Sol-Attn was faster
+but generated a different scene. The reference-guided `ref2va` workflow, with one image
+reference, took about twice the `t2va` time per forward (213.81 s with BF16,
+189.90 s with the INT8 transformer), because the image enters the sequence
+twice. See the [MiniMax-H3 results](minimax-h3.md), including the frames, the
+`ref2va` rows and the earlier 864×480 workload.
+
 ## Choose a route or optimization
 
 Use the model's recommendations rather than choosing a preset by name alone.
@@ -171,6 +202,7 @@ details describe its workload, component routes and comparison limits.
 | LTX image / one-shot speed | VMM Fast had the shortest tracked total on Windows and Linux. On Linux RC5, `vmm_fast` took 31.44 s, `one_shot_fast` 38.77 s, official Leaf 47.55 s and `low_ram_safe` 56.34 s. The separate cuDNN and FlashAttention 2 comparisons took 30.15 s and 29.99 s overall. Their displayed denoise intervals were 0.73 s and 0.70 s longer than default SDPA; the lower totals came from other phases. | [LTX image](ltx23-image.md) |
 | LTX video / one-shot speed | VMM Fast had the shortest tracked total in the Windows, native Linux and WSL 8-second runtime sets. On Linux, VMM Fast took 325.78 s, Leaf 342.97 s, One Shot Fast 352.56 s and Low RAM Safe 344.17 s. VMM Fast also had the lowest peak RSS at 33.07 GiB. The three refreshed Leaf/linear MP4s were byte-identical. | [LTX video](ltx23-video.md) |
 | Qwen / runtime choice | On the Windows 1024-square recipe, `vmm_fast` with a native encoder and native VAE had the shortest tracked total and lowest peak process RSS. | [Qwen](qwen-image-21.md) |
+| MiniMax-H3 / 33 B video on 8 GiB | On Windows at 1280×704, `vmm_fast` with unmodified blocks took 4623.35 s versus 5004.75 s for official Leaf with the same MP4. With the exact custom-block optimizations it took 2231.94 s; the denoise is compute-bound at about 111 s per forward. The approximate fast recipe took 1550.76 s, and 979.11 s with the experimental INT8 transformer and SageAttention. On native Linux, where the unmodified blocks fit the card, `vmm_fast` took 2140.30 s versus 2488.02 s for Leaf with the same MP4, the exact recipe 1748.64 s and the fast recipe with INT8 and SageAttention 932.62 s. | [MiniMax-H3](minimax-h3.md) |
 | Lower process RAM for Windows video | `vmm_fast` has the lowest peak process RSS in the 8-second runtime comparison at 33.08 GiB. | [Video Windows](ltx23-video.md#windows-bf16-8-second-pressure-workload) |
 | Decoder capacity | Prefer the measured component route for the workload. A resident VAE can avoid weight transfers when it fits; Leaf offload and supported tiling are alternatives under memory pressure. Weight offloading does not eliminate activation memory. Video defaults to exact-streaming decode; tiling is an explicit fallback. | [Image phases](ltx23-image-phases.md), [Video decoder controls](../user/ltx2-video-parameters.md), [Qwen routes](qwen-image-21.md) |
 | FP8 weight-only | In the recorded precision pairs, Windows took 424.02 s versus its original BF16 reference of 390.85 s (+8.5%); Linux took 357.04 s versus 325.78 s (+9.6%). Peak RSS fell by 12.7% and 17.5%, respectively; absolute GPU peaks were effectively unchanged. The Windows percentage does not use the newer 384.23 s runtime control. Windows visual quality was user-accepted; Linux visual review is pending. | [Video FP8 measurements](ltx23-video.md#saved-fp8) |

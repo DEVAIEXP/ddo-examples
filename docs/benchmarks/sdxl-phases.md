@@ -21,7 +21,7 @@ unavailable, not zero.
 ## Windows 1024×1024 — BF16 runtime control
 
 The rows use the same staged runs as the main comparison, with no standby purge.
-Collect phases report DDO metrics and do not exist for Leaf. The `vmm_fast` and Leaf `record_stream` rows are benchmark-controller runs with the 0.1.0rc6.dev4 development candidates and a warm file cache; see their [details](sdxl-details.md#windows-1024-vmm-fast).
+Collect phases report DDO metrics and do not exist for Leaf. The Leaf `record_stream` row is a benchmark-controller run with the 0.1.0rc6.dev4 development candidates and the `vmm_fast` row one with DDO 0.1.0rc6.dev8 and allocator 0.1.0rc6.dev13, both with a warm file cache; see their [details](sdxl-details.md#windows-1024-vmm-fast).
 
 ### Text encoder
 
@@ -31,7 +31,7 @@ Collect phases report DDO metrics and do not exist for Leaf. The `vmm_fast` and 
 | [Official Diffusers Leaf + `record_stream`](sdxl-details.md#windows-1024-leaf-record-stream) | 1.38 | 1.30 | 2.86 |
 | [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 4.15 | 2.74 | 2.09 |
 | [`one_shot_fast`](sdxl-details.md#windows-1024-one-shot-fast) | 3.28 | 1.30 | 2.86 |
-| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 1.72 | 2.62 | 4.02 |
+| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 1.82 | 2.62 | 4.02 |
 
 ### Denoising
 
@@ -41,7 +41,7 @@ Collect phases report DDO metrics and do not exist for Leaf. The `vmm_fast` and 
 | [Official Diffusers Leaf + `record_stream`](sdxl-details.md#windows-1024-leaf-record-stream) | 46.39 | 1.54 | 6.48 |
 | [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 16.77 | 6.78 | 1.45 |
 | [`one_shot_fast`](sdxl-details.md#windows-1024-one-shot-fast) | 23.87 | 4.24 | 4.30 |
-| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 17.82 | 6.07 | 6.92 |
+| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 17.41 | 6.07 | 6.93 |
 
 ### VAE decode
 
@@ -51,7 +51,7 @@ Collect phases report DDO metrics and do not exist for Leaf. The `vmm_fast` and 
 | [Official Diffusers Leaf + `record_stream`](sdxl-details.md#windows-1024-leaf-record-stream) | 0.53 | 5.44 | 1.70 |
 | [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.56 | 5.42 | 1.50 |
 | [`one_shot_fast`](sdxl-details.md#windows-1024-one-shot-fast) | 0.52 | 5.44 | 4.31 |
-| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.52 | 3.93 | 2.30 |
+| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.52 | 3.94 | 2.31 |
 
 <details markdown="1">
 
@@ -65,7 +65,7 @@ Collect phases report DDO metrics and do not exist for Leaf. The `vmm_fast` and 
 | [Official Diffusers Leaf + `record_stream`](sdxl-details.md#windows-1024-leaf-record-stream) | 0.00 | 1.03 | 0.78 |
 | [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.21 | 1.03 | 0.78 |
 | [`one_shot_fast`](sdxl-details.md#windows-1024-one-shot-fast) | 0.21 | 1.03 | 0.78 |
-| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.01 | 1.03 | 0.78 |
+| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.00 | 1.03 | 0.78 |
 
 **Purge before UNet**
 
@@ -85,7 +85,7 @@ Collect phases report DDO metrics and do not exist for Leaf. The `vmm_fast` and 
 | [Official Diffusers Leaf + `record_stream`](sdxl-details.md#windows-1024-leaf-record-stream) | 0.17 | 1.10 | 1.35 |
 | [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.84 | 1.08 | 1.19 |
 | [`one_shot_fast`](sdxl-details.md#windows-1024-one-shot-fast) | 0.69 | 1.10 | 1.35 |
-| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.22 | 1.09 | 1.22 |
+| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.23 | 1.09 | 1.22 |
 
 **Attach UNet**
 
@@ -95,7 +95,7 @@ Collect phases report DDO metrics and do not exist for Leaf. The `vmm_fast` and 
 | [Official Diffusers Leaf + `record_stream`](sdxl-details.md#windows-1024-leaf-record-stream) | 0.05 | 1.10 | 1.35 |
 | [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 4.76 | 6.11 | 5.96 |
 | [`one_shot_fast`](sdxl-details.md#windows-1024-one-shot-fast) | 1.68 | 3.97 | 7.52 |
-| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.80 | 1.13 | 2.41 |
+| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 1.31 | 1.13 | 6.29 |
 
 **Prepare latents**
 
@@ -105,7 +105,7 @@ Collect phases report DDO metrics and do not exist for Leaf. The `vmm_fast` and 
 | [Official Diffusers Leaf + `record_stream`](sdxl-details.md#windows-1024-leaf-record-stream) | 0.00 | 1.10 | 1.35 |
 | [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.02 | 6.11 | 1.19 |
 | [`one_shot_fast`](sdxl-details.md#windows-1024-one-shot-fast) | 0.00 | 3.97 | 4.04 |
-| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.00 | 1.13 | 2.90 |
+| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.00 | 1.13 | 6.66 |
 
 **Collect UNet**
 
@@ -115,7 +115,7 @@ Collect phases report DDO metrics and do not exist for Leaf. The `vmm_fast` and 
 | [Official Diffusers Leaf + `record_stream`](sdxl-details.md#windows-1024-leaf-record-stream) | N/A | N/A | N/A |
 | [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.00 | 6.78 | 1.45 |
 | [`one_shot_fast`](sdxl-details.md#windows-1024-one-shot-fast) | 0.00 | 4.24 | 4.30 |
-| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.00 | 6.07 | 6.92 |
+| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.13 | 6.07 | 6.93 |
 
 **Cleanup UNet**
 
@@ -125,7 +125,7 @@ Collect phases report DDO metrics and do not exist for Leaf. The `vmm_fast` and 
 | [Official Diffusers Leaf + `record_stream`](sdxl-details.md#windows-1024-leaf-record-stream) | 0.32 | 1.54 | 6.48 |
 | [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.14 | 6.78 | 1.45 |
 | [`one_shot_fast`](sdxl-details.md#windows-1024-one-shot-fast) | 0.15 | 4.24 | 4.30 |
-| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.88 | 6.07 | 6.93 |
+| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.78 | 6.07 | 6.93 |
 
 **Load VAE**
 
@@ -145,7 +145,7 @@ Collect phases report DDO metrics and do not exist for Leaf. The `vmm_fast` and 
 | [Official Diffusers Leaf + `record_stream`](sdxl-details.md#windows-1024-leaf-record-stream) | 0.06 | 1.10 | 1.70 |
 | [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.16 | 1.21 | 1.56 |
 | [`one_shot_fast`](sdxl-details.md#windows-1024-one-shot-fast) | 0.06 | 1.10 | 4.30 |
-| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.09 | 1.29 | 1.49 |
+| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.19 | 1.29 | 2.12 |
 
 **Collect VAE**
 
@@ -155,7 +155,7 @@ Collect phases report DDO metrics and do not exist for Leaf. The `vmm_fast` and 
 | [Official Diffusers Leaf + `record_stream`](sdxl-details.md#windows-1024-leaf-record-stream) | N/A | N/A | N/A |
 | [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.00 | 5.42 | 1.49 |
 | [`one_shot_fast`](sdxl-details.md#windows-1024-one-shot-fast) | 0.02 | 5.44 | 4.34 |
-| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.00 | 3.93 | 2.33 |
+| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.00 | 3.94 | 2.34 |
 
 **Cleanup VAE**
 
@@ -165,7 +165,7 @@ Collect phases report DDO metrics and do not exist for Leaf. The `vmm_fast` and 
 | [Official Diffusers Leaf + `record_stream`](sdxl-details.md#windows-1024-leaf-record-stream) | 0.15 | 5.44 | 1.73 |
 | [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.13 | 5.42 | 1.49 |
 | [`one_shot_fast`](sdxl-details.md#windows-1024-one-shot-fast) | 0.13 | 5.44 | 4.34 |
-| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.20 | 3.93 | 2.33 |
+| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.22 | 3.94 | 2.34 |
 
 **Save image**
 
@@ -175,6 +175,6 @@ Collect phases report DDO metrics and do not exist for Leaf. The `vmm_fast` and 
 | [Official Diffusers Leaf + `record_stream`](sdxl-details.md#windows-1024-leaf-record-stream) | 0.09 | 1.10 | 1.73 |
 | [`off` (official resident)](sdxl-details.md#windows-1024-official-resident) | 0.09 | 1.09 | 1.49 |
 | [`one_shot_fast`](sdxl-details.md#windows-1024-one-shot-fast) | 0.08 | 1.10 | 4.34 |
-| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.09 | 3.84 | 1.52 |
+| [`vmm_fast`](sdxl-details.md#windows-1024-vmm-fast) | 0.08 | 3.84 | 1.53 |
 
 </details>

@@ -1,4 +1,8 @@
-"""Staged MiniMax-H3 text-to-video+audio (`t2va`) runner with the native DDO VMM Fast runtime.
+"""Staged MiniMax-H3 video+audio runner (`t2va`, or `ref2va` with `--workflow`) with the native DDO VMM Fast runtime.
+
+`--workflow ref2va` generates from reference images and audio (`--reference-image`, `--reference-audio`) on the
+`transformer_ref` partition: the references are normalized, labelled in the text encoding, encoded by the VAE encoders
+in their own phase and packed as clean blocks in front of the generated rows; everything else below is shared.
 
 The workflow comes from the local MiniMax-H3 custom blocks, staged like the
 official-Leaf control (`run_diffusers_leaf.py`) and in the phase order of the
@@ -27,6 +31,7 @@ before any CUDA-owning import.
 """
 
 import argparse
+import contextlib
 import sys
 import time
 from pathlib import Path
@@ -60,6 +65,12 @@ MODEL_PATH = "MiniMaxAI/MiniMax-H3"
 # Options that change what the transformer holds on the device (VMM profile name digest): the AdaLN-free class
 # never owns the 13 B projection parameters, and precomputed tables live on the device.
 MINIMAX_TRANSFORMER_OPTIONS = ("adaln_free_transformer", "precompute_adaln")
+WORKFLOWS = ("t2va", "ref2va")
+
+
+def transformer_offload_config(config):
+    """Use the transport selected by DDO for this runtime."""
+    return config
 
 
 def parse_args(argv=None):
@@ -74,7 +85,20 @@ def parse_args(argv=None):
     parser.set_defaults(ddo_backend="vmm")
     add_reporting_arguments(parser)
     parser.add_argument("--model-path", default=MODEL_PATH)
-    parser.add_argument("--prompt", default=RECIPE_PROMPT)
+    parser.add_argument("--workflow", choices=WORKFLOWS, default="t2va",
+                        help="t2va: text to video with audio, on the `transformer` partition (default). ref2va: "
+                             "generation guided by reference images and audio, on the `transformer_ref` partition.")
+    parser.add_argument("--reference-image", type=Path, action="append", default=[], metavar="PATH",
+                        help="ref2va: an image reference; repeat it for several. They are labelled <Picture 1>, "
+                             "<Picture 2>, ... in the given order, which the prompt cites.")
+    parser.add_argument("--reference-audio", type=Path, action="append", default=[], metavar="PATH",
+                        help="ref2va: an audio reference (voice or music), labelled <Audio 1>, ... after the images; "
+                             "it is truncated to the generated duration. Needs at least one image reference.")
+    parser.add_argument("--prompt",
+                        help="The prompt, encoded verbatim. Default for t2va: the dominoes recipe prompt. ref2va needs "
+                             "an explicit prompt in MiniMax-H3's full-reference format (subject_definitions, summary, "
+                             "retention_analysis, detailed_description, overall_soundscape, non_diegetic_music) that "
+                             "cites the reference labels.")
     parser.add_argument("--width", type=int, default=864)
     parser.add_argument("--height", type=int, default=480)
     parser.add_argument("--num-frames", type=int, default=124,
@@ -126,6 +150,22 @@ def parse_args(argv=None):
                         help="Zero-based transformer forwards that reuse the span updates, such as '6,8,10-12'.")
     parser.add_argument("--block-cache-delta-dtype", choices=("float32", "same"), default="float32",
                         help="Storage dtype of the reused span updates (default float32).")
+    parser.add_argument("--int8-transformer", type=Path, metavar="ROOT",
+                        help="Load the transformer from ROOT/transformer, an INT8 W8A8 ConvRot checkpoint converted "
+                             "locally with scripts/minimax_h3/convert_int8_transformer.py; the local int8_quant "
+                             "module builds the six block linears as INT8 layers (needs --adaln-free-transformer "
+                             "and --adaln-table; a group-128 checkpoint runs on the module's Triton kernels, a "
+                             "per-channel checkpoint on comfy-kitchen). Approximate: changes the output.")
+    parser.add_argument("--int8-simulation", choices=("rowwise", "convrot256", "convrot256_g128"),
+                        help="Quality check of INT8 W8A8 (local int8_simulation module): the six linears of every "
+                             "transformer block compute with per-row INT8 activations and per-channel INT8 weights, "
+                             "simulated with integer-valued bfloat16 GEMMs; convrot256 first rotates activations and "
+                             "weights by a group-256 Hadamard matrix; convrot256_g128 uses the regular Hadamard and one "
+                             "scale per 128 input columns on both sides (dequantized TF32 products). Changes the "
+                             "output; the time is not an INT8 time.")
+    parser.add_argument("--int8-simulation-stats", type=int, metavar="N",
+                        help="With --int8-simulation: also compute the exact bfloat16 product on every N-th row chunk "
+                             "and record each linear's relative error per forward (slower).")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/minimax_h3_vmm")
     add_transformer_attention_argument(parser)
     add_text_encoder_arguments(parser)
@@ -136,6 +176,21 @@ def parse_args(argv=None):
     if args.ddo_backend != "vmm" or args.ddo_preset != "auto":
         parser.error("This runner runs native VMM Fast only: --ddo-backend vmm --ddo-preset auto")
     resolve_text_encoder_route(parser, args, native_default=True)
+    if args.workflow == "t2va":
+        if args.reference_image or args.reference_audio:
+            parser.error("--reference-image and --reference-audio need --workflow ref2va.")
+        if args.prompt is None:
+            args.prompt = RECIPE_PROMPT
+    else:
+        if not args.reference_image:
+            parser.error("--workflow ref2va needs at least one --reference-image (audio cannot be the only reference).")
+        if len(args.reference_image) > 9 or len(args.reference_audio) > 3:
+            parser.error("ref2va accepts at most 9 image and 3 audio references.")
+        missing = [str(path) for path in (*args.reference_image, *args.reference_audio) if not path.is_file()]
+        if missing:
+            parser.error(f"Reference files not found: {', '.join(missing)}")
+        if not args.prompt:
+            parser.error("--workflow ref2va needs an explicit --prompt that cites the reference labels.")
     if args.steps < 1:
         parser.error("--steps must be at least 1")
     if args.width % 32 or args.height % 32:
@@ -165,11 +220,33 @@ def parse_args(argv=None):
             parser.error(str(error))
     else:
         args.block_cache_policy = None
+    if args.int8_simulation and args.build_ddo_profile:
+        parser.error("A VMM profile build times the normal forward; build it without --int8-simulation.")
+    if args.int8_simulation_stats is not None and (not args.int8_simulation or args.int8_simulation_stats < 1):
+        parser.error("--int8-simulation-stats needs --int8-simulation and a positive chunk interval.")
+    if args.int8_transformer is not None:
+        if not args.adaln_free_transformer or args.adaln_table is None:
+            parser.error("--int8-transformer needs --adaln-free-transformer and --adaln-table (it has no AdaLN "
+                         "projections; a missing table is computed from the original checkpoint).")
+        if args.int8_simulation:
+            parser.error("--int8-transformer already computes in INT8; it cannot be combined with --int8-simulation.")
+        subfolder = transformer_subfolder(args.workflow)
+        if not (args.int8_transformer / subfolder / "int8_quantization.json").is_file():
+            parser.error(f"{args.int8_transformer} has no {subfolder}/int8_quantization.json; convert it first "
+                         f"(convert_int8_transformer.py --subfolder {subfolder}).")
     if args.vae_resident_decoder and args.vae_stream:
         parser.error("--vae-resident-decoder replaces the VAE Leaf; it cannot be combined with --vae-stream.")
+    # A ref2va profile is kept apart: another partition and a longer packed sequence (the reference blocks).
+    workload = f"{args.width}x{args.height}x{args.num_frames}"
     resolve_vmm_profile(parser, args, workload_profile_name(
-        "minimax-h3", f"{args.width}x{args.height}x{args.num_frames}", args, transformer_profile_options(args)))
+        "minimax-h3", workload if args.workflow == "t2va" else f"ref2va-{workload}", args,
+        transformer_profile_options(args)))
     return args
+
+
+def transformer_subfolder(workflow):
+    """Checkpoint partition of a workflow: `transformer` for t2va, `transformer_ref` (its own weights) for ref2va."""
+    return "transformer_ref" if workflow == "ref2va" else "transformer"
 
 
 def transformer_profile_options(args):
@@ -187,7 +264,31 @@ def transformer_profile_options(args):
         options += ("inplace_residuals",)
     if args.rotary_without_concat:
         options += ("rotary_without_concat",)
+    if args.int8_simulation:
+        options += ("int8_simulation",)
+    if args.int8_transformer is not None:
+        options += ("int8_transformer",)
     return options
+
+
+INT8_SIMULATION_LINEARS = ("attn.to_q", "attn.to_k", "attn.to_v", "attn.to_out.0", "ff.net.0.proj", "ff.net.2")
+
+
+def int8_simulation_targets(transformer):
+    """Weights of the six linears of every main transformer block (300 for MiniMax-H3), by name
+    (`transformer_blocks.<i>.<linear>`); the token refiner, embeddings, text projection and output heads stay
+    bfloat16."""
+    import torch  # after the allocator bootstrap, like main()
+
+    targets = {}
+    for index, block in enumerate(transformer.transformer_blocks):
+        modules = dict(block.named_modules())
+        for name in INT8_SIMULATION_LINEARS:
+            module = modules.get(name)
+            if not isinstance(module, torch.nn.Linear):
+                raise RuntimeError(f"Transformer block has no linear {name!r} for --int8-simulation")
+            targets[f"transformer_blocks.{index}.{name}"] = module.weight
+    return targets
 
 
 def profile_build_grid_points():
@@ -228,6 +329,7 @@ def main(argv=None, transformer_observer=None):
     from scripts.helpers.modular_execution_device import pin_execution_device
     from scripts.helpers.modular_progress import observe_denoise_steps
     from scripts.helpers.runner_reporting import RunnerReporting
+    from scripts.helpers.transformers_sdpa import expanded_key_value_heads
     from scripts.helpers.windows_memory_lists import windows_memory_lists
     from scripts.minimax_h3.run_diffusers_leaf import PREPARATION_DEFAULTS
 
@@ -239,8 +341,16 @@ def main(argv=None, transformer_observer=None):
     config = apply_execution_backing_reclaim(route.build_config_from_args(args), args)
     encoder_config = (native_text_encoder_config(config, args.text_encoder_vmm_resident_weight_budget_gb)
                       if args.text_encoder_native_vmm else None)
+    transformer_ddo_config = transformer_offload_config(config)
+    if args.int8_transformer is not None:
+        from dataclasses import replace
+
+        # Preserve the INT8 payload/backend forward and use its own native floor.
+        transformer_ddo_config = replace(config, vmm_native_transport=True, vmm_module_pattern=".*", vmm_float8_weight_only=False, profile_name=None, build_profile=False)
     vae_leaf = {"offload_type": "leaf_level", "use_stream": True, "record_stream": False,
                 "low_cpu_mem_usage": True, "non_blocking": False}
+    ref2va = args.workflow == "ref2va"
+    subfolder = transformer_subfolder(args.workflow)
 
     def stage(*blocks):
         """One sub-pipeline over local blocks, pinned to the execution device."""
@@ -255,7 +365,8 @@ def main(argv=None, transformer_observer=None):
 
     metrics = {
         "runner": Path(__file__).stem,
-        "workflow": "t2va",
+        "workflow": args.workflow,
+        "transformer_subfolder": subfolder,
         "model": model,
         "custom_blocks": custom_blocks_metadata,
         "backend": route.backend,
@@ -266,7 +377,9 @@ def main(argv=None, transformer_observer=None):
         "steps": [],
         "denoise_callbacks": [],
         "workload": {
-            "task": "text2video_audio",
+            "task": "text2video_audio" if args.workflow == "t2va" else "reference2video_audio",
+            "references": ([{"kind": "image", "path": str(path)} for path in args.reference_image]
+                           + [{"kind": "audio", "path": str(path)} for path in args.reference_audio]),
             "prompt": args.prompt,
             "width": args.width,
             "height": args.height,
@@ -285,7 +398,10 @@ def main(argv=None, transformer_observer=None):
                                 "normalization_chunk_size": args.normalization_chunk_size,
                                 "inplace_residuals": args.inplace_residuals,
                                 "rotary_without_concat": args.rotary_without_concat,
-                                "block_cache_policy": args.block_cache_policy},
+                                "block_cache_policy": args.block_cache_policy,
+                                "int8_simulation": args.int8_simulation,
+                                "int8_simulation_stats": args.int8_simulation_stats,
+                                "int8_transformer": str(args.int8_transformer) if args.int8_transformer else None},
         "diffusers_source": diffusers.__file__,
     }
 
@@ -293,7 +409,7 @@ def main(argv=None, transformer_observer=None):
         with run.phase("metadata"):
             vae_config = custom.AutoencoderKLMiniMaxH3.load_config(model, subfolder="vae", **loading)
             audio_config = custom.AutoencoderKLMiniMaxH3Audio.load_config(model, subfolder="audio_vae", **loading)
-            transformer_config = custom.MiniMaxH3Transformer3DModel.load_config(model, subfolder="transformer",
+            transformer_config = custom.MiniMaxH3Transformer3DModel.load_config(model, subfolder=subfolder,
                                                                                 **loading)
             observed = {"vae_latent_channels": vae_config.get("latent_channels"),
                         "vae_clip_length": vae_config.get("clip_length"),
@@ -311,6 +427,23 @@ def main(argv=None, transformer_observer=None):
             tokenizer = Qwen2Tokenizer.from_pretrained(model_root / "tokenizer")
             with quiet_qwen_processor_doc_notices():
                 processor = Qwen3VLProcessor.from_pretrained(model_root / "processor")
+
+        plan = {}
+        if ref2va:
+            with run.phase("prepare_references"):
+                # Images first, then audio, in the given order: the order labels them <Picture N> / <Audio N> in the
+                # presentation the prompt cites. The setup step resolves the plan (canvas, 17 * n + 5 frames) and
+                # normalizes every reference onto MiniMax-H3's own rates and resolutions.
+                reference_types = sys.modules[custom.MiniMaxH3Reference.__module__]
+                references = ([reference_types.MiniMaxH3ImageReference.from_file(path)
+                               for path in args.reference_image]
+                              + [reference_types.MiniMaxH3AudioReference.from_file(path)
+                                 for path in args.reference_audio])
+                setup = stage(custom.MiniMaxH3Ref2VASetupStep())
+                plan = setup(references=references, height=args.height, width=args.width,
+                             num_frames=args.num_frames, output=["height", "width", "num_frames",
+                                                                "normalized_references"])
+                del setup, references
 
         with run.phase("load_text_encoder"):
             encoder_class = (custom.MiniMaxH3TextEncoder if args.text_encoder_read_layers_only
@@ -339,10 +472,18 @@ def main(argv=None, transformer_observer=None):
                                              dynamic_offload=False, offload_type="leaf_level",
                                              execution_device=device, use_environment=False,
                                              record_event=run.tracker.record_event)
-            prompt_pipe = stage(custom.MiniMaxH3TextEncoderStep())
+            prompt_pipe = stage(custom.MiniMaxH3Ref2VATextEncoderStep() if ref2va else custom.MiniMaxH3TextEncoderStep())
             prompt_pipe.update_components(text_encoder=text_result.module, tokenizer=tokenizer, processor=processor)
         with text_result.cleanup_on_error(), run.phase("encode"):
-            encoded = prompt_pipe(prompt=args.prompt, output=["prompt_embeds", "text_token_tags"])
+            # ref2va prepends the reference labels and the image tokens to the verbatim prompt. That presentation runs
+            # to thousands of tokens, so the conditioner's grouped-query attention expands its key/value heads: with
+            # `enable_gqa` PyTorch would take the math kernel and materialize the whole score matrix (16 GiB for one
+            # image reference). The t2va prompt is a few hundred tokens and keeps the default path.
+            reference_inputs = {"normalized_references": plan["normalized_references"]} if ref2va else {}
+            with expanded_key_value_heads() if ref2va else contextlib.nullcontext():
+                encoded = prompt_pipe(prompt=args.prompt, **reference_inputs,
+                                      output=["prompt_embeds", "text_token_tags"])
+            metrics["text_encoder_attention"] = "sdpa_expanded_kv_heads" if ref2va else "sdpa_default"
             # Keep only downstream tensors, on CPU, before releasing the encoder.
             encoded = {key: value.cpu() if isinstance(value, torch.Tensor) else value for key, value in encoded.items()}
             run.report(text_result.metrics_snapshot(), "text_encoder")
@@ -351,17 +492,51 @@ def main(argv=None, transformer_observer=None):
             del text_encoder, text_result, tokenizer, processor, prompt_pipe
             flush()
 
+        condition = {}
+        if ref2va:
+            with run.phase("encode_references"):
+                # The video VAE (stored in float32, run in bfloat16 like the decode) encodes the image references and
+                # the audio VAE the audio references; both are small next to the transformer, so they stay resident
+                # for this phase only. The conditioning latents wait on the CPU until the layout step needs them.
+                vae = custom.AutoencoderKLMiniMaxH3.from_pretrained(model, subfolder="vae", torch_dtype=dtype,
+                                                                    **loading).eval().to(device)
+                audio_vae = custom.AutoencoderKLMiniMaxH3Audio.from_pretrained(model, subfolder="audio_vae",
+                                                                               torch_dtype=dtype, **loading).eval()
+                audio_vae.to(device)
+                encode_references = stage(custom.MiniMaxH3Ref2VAReferenceEncoderStep())
+                encode_references.update_components(vae=vae, audio_vae=audio_vae)
+                condition = encode_references(normalized_references=plan["normalized_references"],
+                                              output=["condition_latents", "audio_condition_latents"])
+                condition = {key: [latent.cpu() for latent in value] for key, value in condition.items()}
+                del encode_references, vae, audio_vae
+                flush()
+
         with run.phase("purge_before_transformer"):
             run.purge_before_transformer()
 
         with run.phase("load_transformer"):
             transformer_class = (custom.MiniMaxH3SplitAdaLNTransformer3DModel if args.adaln_free_transformer
                                  else custom.MiniMaxH3Transformer3DModel)
+            transformer_source = model
+            if args.int8_transformer is not None:
+                # A locally converted INT8 checkpoint: same parameter names, INT8 block linears with float32 scales,
+                # mapped by DDO like any other tensor. The model class is unchanged: int8_quant builds the listed
+                # linears as INT8 layers before the weights load. The AdaLN table comes from the original checkpoint.
+                from int8_quant import int8_model_class, read_conversion
+
+                record = read_conversion(args.int8_transformer / subfolder)
+                # The checkpoint's scheme selects the kernel: per channel -> comfy-kitchen, group 128 -> own Triton.
+                transformer_class = int8_model_class(custom.MiniMaxH3SplitAdaLNTransformer3DModel,
+                                                     record["targets"], record["convrot_groupsize"],
+                                                     group_size=record["group_size"])
+                transformer_source = str(args.int8_transformer)
+                metrics["int8_quantization"] = record
             # DDO's weight-aware loader associates checkpoint slices for native ownership; the AdaLN-free class
             # builds no projections, so DDO never owns them.
             loaded = from_pretrained_with_dynamic_offload(
-                model, model_loader=transformer_class, subfolder="transformer", torch_dtype=dtype,
-                low_cpu_mem_usage=True, dynamic_offload_config=config, apply_dynamic=False, **loading)
+                transformer_source, model_loader=transformer_class, subfolder=subfolder, torch_dtype=dtype,
+                low_cpu_mem_usage=True, dynamic_offload_config=transformer_ddo_config, apply_dynamic=False,
+                **(loading if args.int8_transformer is None else {"local_files_only": True}))
             transformer = loaded.module.eval()
             run.report(loaded.inspect_vmm_component(component="transformer"), "transformer_preflight")
             del loaded
@@ -377,18 +552,26 @@ def main(argv=None, transformer_observer=None):
             scheduler = custom.MiniMaxH3Scheduler.from_pretrained(model, subfolder="scheduler", **loading)
             audio_scheduler = custom.MiniMaxH3Scheduler.from_pretrained(model, subfolder="audio_scheduler", **loading)
         with run.phase("prepare"):
-            prepare = stage(custom.MiniMaxH3NoKeyframeAnchorsStep(), custom.MiniMaxH3PrepareLayoutStep(),
-                            custom.MiniMaxH3PrepareLatentsStep(), custom.MiniMaxH3SetTimestepsStep())
+            if ref2va:
+                # One packed block per reference; the conditioning noise is drawn first, one draw per condition,
+                # then the noise of the generated rows, from the same generator.
+                prepare = stage(custom.MiniMaxH3Ref2VAPrepareLayoutStep(), custom.MiniMaxH3PrepareConditionLatentsStep(),
+                                custom.MiniMaxH3PrepareLatentsStep(), custom.MiniMaxH3Ref2VAPrepareLatentsStep(),
+                                custom.MiniMaxH3SetTimestepsStep())
+                workflow_inputs = {"normalized_references": plan["normalized_references"], **condition,
+                                   "height": plan["height"], "width": plan["width"], "num_frames": plan["num_frames"]}
+            else:
+                prepare = stage(custom.MiniMaxH3NoKeyframeAnchorsStep(), custom.MiniMaxH3PrepareLayoutStep(),
+                                custom.MiniMaxH3PrepareLatentsStep(), custom.MiniMaxH3SetTimestepsStep())
+                workflow_inputs = {"height": args.height, "width": args.width, "num_frames": args.num_frames}
             prepare.update_components(scheduler=scheduler, audio_scheduler=audio_scheduler)
             prepared = prepare(
                 text_token_tags=encoded["text_token_tags"],
-                height=args.height,
-                width=args.width,
-                num_frames=args.num_frames,
+                **workflow_inputs,
                 num_inference_steps=profile_build_grid_points() if args.build_ddo_profile else args.steps,
                 generator=torch.Generator("cpu").manual_seed(args.seed),
             )
-            del prepare
+            del prepare, workflow_inputs, condition, plan
             metrics["executed_steps"] = len(prepared.get("timesteps"))
             metrics["workload"].update(height_actual=prepared.get("height"), width_actual=prepared.get("width"),
                                        num_frames_actual=prepared.get("num_frames"),
@@ -402,10 +585,14 @@ def main(argv=None, transformer_observer=None):
                 # them. The DDO loader records no component spec, so the projections are handed over as a
                 # streaming reader of the same checkpoint; it only reads them when no table matches. A profile build
                 # uses a short schedule, so it never writes over the saved table of the full one.
-                prepare_adaln = stage(custom.MiniMaxH3PrepareAdaLNStep())
-                prepare_adaln.update_components(transformer=transformer)
+                if ref2va:
+                    prepare_adaln = stage(custom.MiniMaxH3Ref2VAPrepareAdaLNStep())
+                    prepare_adaln.update_components(transformer_ref=transformer)
+                else:
+                    prepare_adaln = stage(custom.MiniMaxH3PrepareAdaLNStep())
+                    prepare_adaln.update_components(transformer=transformer)
                 projections = (custom.MiniMaxH3AdaLNCheckpointReader.from_pretrained(
-                    model, subfolder="transformer", local_files_only=True) if args.adaln_free_transformer else None)
+                    model, subfolder=subfolder, local_files_only=True) if args.adaln_free_transformer else None)
                 table = None if args.build_ddo_profile or args.adaln_table is None else str(args.adaln_table)
                 metrics["adaln_precompute"] = prepare_adaln(
                     state=prepared, precompute_adaln=args.precompute_adaln, adaln_table_path=table,
@@ -418,13 +605,14 @@ def main(argv=None, transformer_observer=None):
             result = enable_offload(
                 transformer,
                 component="transformer",
-                config=config,
+                config=transformer_ddo_config,
                 route="dynamic_offload",
                 execution_device=device,
                 use_environment=False,
                 record_event=run.tracker.record_event,
+                # The INT8 component route runs at its structural floor, without a residency profile.
                 **({"profile_name": args.ddo_profile, "build_profile": args.build_ddo_profile}
-                   if args.ddo_profile else {}),
+                   if args.ddo_profile and args.int8_transformer is None else {}),
             )
         if transformer_observer is not None:
             transformer_observer.attach(transformer)
@@ -435,6 +623,18 @@ def main(argv=None, transformer_observer=None):
             # Attached after DDO, so the skipped blocks' submodule hooks simply do not run on reuse forwards.
             block_cache = apply_block_cache(transformer, transformer.transformer_blocks,
                                             BlockCachePolicy.from_dict(args.block_cache_policy))
+        int8_simulation = None
+        if args.int8_simulation:
+            from int8_simulation import Int8SimulationMode
+
+            # Selected after DDO attached, by parameter identity; the mode raises if a forward misses one of them.
+            int8_simulation = Int8SimulationMode(
+                int8_simulation_targets(transformer),
+                rotation_group=256 if args.int8_simulation.startswith("convrot256") else 0,
+                group_size=128 if args.int8_simulation == "convrot256_g128" else 0,
+                stats_every=args.int8_simulation_stats)
+            int8_simulation_hook = transformer.register_forward_pre_hook(
+                lambda module, args, mode=int8_simulation: mode.begin_forward())
         with result.cleanup_on_error():
             with run.phase("denoise"):
                 last_callback = time.perf_counter()
@@ -456,13 +656,20 @@ def main(argv=None, transformer_observer=None):
                         print(f"Step {len(metrics['denoise_callbacks'])}: {elapsed:.3f} s (host progress)",
                               flush=True)
 
-                denoise = stage(observe_denoise_steps(custom.MiniMaxH3DenoiseStep(), on_step))
-                denoise.update_components(transformer=transformer, scheduler=scheduler,
-                                          audio_scheduler=audio_scheduler)
+                if ref2va:
+                    # The same loop against the `transformer_ref` partition, with the reference rows held clean.
+                    denoise = stage(observe_denoise_steps(custom.MiniMaxH3Ref2VADenoiseStep(), on_step))
+                    denoise.update_components(transformer_ref=transformer, scheduler=scheduler,
+                                              audio_scheduler=audio_scheduler)
+                else:
+                    denoise = stage(observe_denoise_steps(custom.MiniMaxH3DenoiseStep(), on_step))
+                    denoise.update_components(transformer=transformer, scheduler=scheduler,
+                                              audio_scheduler=audio_scheduler)
                 after_denoise = stage(custom.MiniMaxH3AfterDenoiseStep())
                 with transformer_attention(transformer, args.transformer_attention, metrics,
                                            trace_operators=args.trace_attention_operators), timer, \
-                        result.profile_run() as profile_report:
+                        result.profile_run() as profile_report, \
+                        (int8_simulation if int8_simulation is not None else contextlib.nullcontext()):
                     # CPU readback of both latents is the completion boundary; no per-step waits.
                     denoised = denoise(state=prepared, prompt_embeds=encoded["prompt_embeds"].to(device))
                     outputs = after_denoise(state=denoised, output=["latents", "audio_latents"])
@@ -475,6 +682,11 @@ def main(argv=None, transformer_observer=None):
             if transformer_observer is not None:
                 metrics["block_influence"] = transformer_observer.report()
                 transformer_observer.detach()
+            if int8_simulation is not None:
+                int8_simulation_hook.remove()
+                int8_simulation.finish()
+                metrics["int8_simulation"] = int8_simulation.report()
+                del int8_simulation
             if block_cache is not None:
                 metrics["block_cache"] = block_cache.report()
                 block_cache.remove()

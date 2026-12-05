@@ -351,8 +351,6 @@ def main():
                 # The transformer config is unchanged; VAE capacity is explicit.
                 vae_config = replace(
                     config,
-                    vmm_component_tensor_ownership=True,
-                    vmm_execution_auxiliary_ownership=False,
                     vmm_float8_weight_only=False,
                     vmm_module_pattern=".*",
                     vmm_resident_weight_budget_gb=args.vae_vmm_resident_weight_budget_gb,

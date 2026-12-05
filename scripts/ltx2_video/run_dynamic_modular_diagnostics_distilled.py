@@ -297,8 +297,8 @@ def build_transformer_config(args, config):
     if not args.transformer_fp8_weight_only or args.fp8_group_offload_control:
         return config
     return replace(config, vmm_float8_weight_only=True,
-                   vmm_component_tensor_ownership=True, vmm_module_pattern=".*",
-                   vmm_execution_auxiliary_ownership=False, profile_name=None, build_profile=False)
+                   vmm_module_pattern=".*",
+                   profile_name=None, build_profile=False)
 
 
 def load_transformer_for_phase(args, model_loader, dtype, config, enabled):

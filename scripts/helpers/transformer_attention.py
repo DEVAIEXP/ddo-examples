@@ -3,7 +3,9 @@
 `default` keeps the model's Diffusers attention dispatch. `cudnn` and `flash-attn2` select the Diffusers attention
 backends `_native_cudnn` (PyTorch SDPA restricted to cuDNN) and `flash` (the FlashAttention 2 package) with the
 public `set_attention_backend` API: same math, a different summation order, so the output is no longer bitwise
-identical to the default kernel. `sol-attn` loads the bundled Sol-Attn sparse kernel (Triton backend, `tau=1.0`,
+identical to the default kernel. `sage` selects the Diffusers backend `_sage_qk_int8_pv_fp16_cuda` (SageAttention 2
+with INT8 query/key and FP16 probability/value, optional `sageattention` package): a quantized approximation whose
+output must be validated like Sol's. `sol-attn` loads the bundled Sol-Attn sparse kernel (Triton backend, `tau=1.0`,
 `thresh_type='diag'`, the LTX video policy) and hands it to the model's `set_attention_dispatch_override`, which
 belongs to the model's custom blocks and decides which blocks stay dense; those dense blocks run `flash-attn2`. Sol is
 an approximation whose output must be validated visually. Selections are reset after the region, and
@@ -21,8 +23,11 @@ from time import perf_counter
 
 SOL_OPERATOR = "ddo::sol_attn_triton"
 
-TRANSFORMER_ATTENTION_BACKENDS = ("default", "cudnn", "flash-attn2", "sol-attn")
-DIFFUSERS_BACKENDS = {"cudnn": "_native_cudnn", "flash-attn2": "flash", "sol-attn": "flash"}
+TRANSFORMER_ATTENTION_BACKENDS = ("default", "cudnn", "flash-attn2", "sage", "sol-attn")
+# `sage` is SageAttention 2's INT8 query/key, FP16 probability/value kernel (`sageattn_qk_int8_pv_fp16_cuda`): the
+# variant its Windows builds recommend as the least prone to quantization overflow, and the one Ampere GPUs run.
+DIFFUSERS_BACKENDS = {"cudnn": "_native_cudnn", "flash-attn2": "flash", "sage": "_sage_qk_int8_pv_fp16_cuda",
+                      "sol-attn": "flash"}
 SOL_POLICY = {"backend": "triton", "tau": 1.0, "thresh_type": "diag"}
 
 
@@ -30,7 +35,8 @@ def add_transformer_attention_argument(parser):
     parser.add_argument(
         "--transformer-attention", choices=TRANSFORMER_ATTENTION_BACKENDS, default="default",
         help="Transformer attention kernel: default (Diffusers native SDPA), cudnn or flash-attn2 (same math, other "
-             "summation order), sol-attn (sparse approximation; the model's dense blocks run flash-attn2).")
+             "summation order), sage (SageAttention 2, INT8 query/key: a quantized approximation; needs the "
+             "sageattention package), sol-attn (sparse approximation; the model's dense blocks run flash-attn2).")
     parser.add_argument("--trace-attention-operators", action="store_true",
                         help="Count the PyTorch attention operators executed during denoising (diagnostic "
                              "operator check; adds host overhead, time a separate run without it).")
@@ -39,7 +45,7 @@ def add_transformer_attention_argument(parser):
 
 def _attention_operator(name):
     return ((name.startswith("aten::") and "attention" in name) or name == "flash_attn::_flash_attn_forward"
-            or name == SOL_OPERATOR)
+            or name == SOL_OPERATOR or name.startswith("sageattention::"))
 
 
 class _CountedKernel:

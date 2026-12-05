@@ -66,7 +66,7 @@ import ddo_vmm_allocator
 
 # Diagnostic paths may use the installed checkout; normal execution uses DDO discovery.
 DDO_VMM_ALLOCATOR_ROOT = Path(ddo_vmm_allocator.__file__).resolve().parents[2]
-from ddo_vmm_allocator.model_arena_adapter import attach_model_linear_modules
+from ddo_vmm_allocator.component_arena_adapter import attach_vmm_fast
 from ddo_vmm_allocator.native import load_native_vmm
 
 
@@ -82,16 +82,6 @@ class DiagnosticVmmRuntime:
         self.registered_host = registered_host
         self.report = report
         self.input_handle = transformer.register_forward_pre_hook(self._move_inputs, with_kwargs=True)
-
-        # The VMM adapter owns block parameters.  Root parameters and buffers
-        # outside those blocks remain ordinary tensors and must be CUDA-resident
-        # for the transformer's auxiliary projections and embeddings.
-        for parameter in transformer.parameters():
-            if parameter.device.type == "cpu":
-                parameter.data = parameter.data.to(device=DEVICE)
-        for buffer in transformer.buffers():
-            if buffer.device.type == "cpu":
-                buffer.data = buffer.data.to(device=DEVICE)
 
     @staticmethod
     def _move_inputs(_module, args, kwargs):
@@ -444,6 +434,8 @@ def parse_args():
     add_lora_arguments(parser)
     args = parse_common_arguments(parser)
     validate_lora_arguments(parser, args)
+    if args.ddo_vmm_diagnostic_register_source_weights:
+        parser.error("Loader-tensor registration is unavailable in the unified native route; use native source storage/registration.")
     return args
 
 
@@ -875,7 +867,7 @@ def main():
             encoder_route_kwargs = dict(
                 route="dynamic_offload",
                 config=replace(DYNAMIC_OFFLOAD_CONFIG, vmm_module_pattern=".*", vmm_page_mb=2,
-                               vmm_component_tensor_ownership=True, vmm_component_buffer_limit_mb=1,
+                               vmm_component_buffer_limit_mb=1,
                                profile_name=None, build_profile=False),
             )
         text_encoder_offload = enable_offload(
@@ -1073,10 +1065,11 @@ def main():
                 )
             # DDO owns the model-address arena and block execution hooks. The
             # harness only supplies the component and resolved CLI settings.
-            attach_report, store = attach_model_linear_modules(
+            attach_report, store = attach_vmm_fast(
                 prepared_transformer,
                 library,
                 module_pattern=args.ddo_vmm_module_pattern,
+                unit_level=DYNAMIC_OFFLOAD_SETTINGS.config.vmm_execution_unit_level,
                 resident_budget_bytes=int(args.vmm_resident_weight_budget_gb * 2**30),
                 page_size_bytes=int(args.ddo_vmm_page_mb * 2**20),
                 device_ordinal=0,
@@ -1084,11 +1077,7 @@ def main():
                 file_slices=file_slices,
                 native_transport_slot_size_bytes=max(1, int(args.vmm_staging_buffer_gb * 2**30)),
                 native_transport_slots=3,
-                host_cache_bytes=(
-                    int(args.vmm_host_cache_gb * 2**30)
-                    if args.ddo_vmm_diagnostic_register_source_weights
-                    else 0
-                ),
+                host_cache_bytes=0,
             )
             transformer_offload = DiagnosticVmmRuntime(
                 attach_report.adapter,

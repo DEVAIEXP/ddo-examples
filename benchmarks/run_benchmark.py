@@ -1008,6 +1008,14 @@ def main():
     else:
         import image_suite
 
+    if __package__:
+        from . import minimax_suite
+    else:
+        import minimax_suite
+
+    if selected.recipe == minimax_suite.RECIPE:
+        minimax_suite.main(image_suite, run_with_live_logs)
+        return
     if selected.family == "model-features" and selected.recipe in (PRESSURE_RECIPE, *image_suite.RECIPES):
         if __package__:
             from . import model_features_suite

@@ -50,7 +50,7 @@ def test_unet_uses_native_component_ownership(runner):
     route = resolve_dynamic_offload_backend(args.ddo_backend, args.ddo_preset)
     config = runner.unet_vmm_config(route.build_config_from_args(args), "cuda:0")
     assert config.execution_mode == "vmm_fast_runtime" and config.vmm_native_transport
-    assert config.vmm_component_tensor_ownership and not config.vmm_execution_auxiliary_ownership
+    assert config.vmm_native_transport
     assert config.vmm_module_pattern == ".*" and str(config.execution_device) == "cuda:0"
 
 
@@ -98,5 +98,5 @@ def test_native_component_configs_keep_their_own_ceilings(runner):
     encoder = runner.native_text_encoder_config(config, args.text_encoder_vmm_resident_weight_budget_gb)
     vae = runner.native_text_encoder_config(config, args.vae_vmm_resident_weight_budget_gb)
     for component, budget in ((encoder, 4.0), (vae, 0.5)):
-        assert component.vmm_component_tensor_ownership and component.vmm_native_transport
+        assert component.vmm_native_transport
         assert component.vmm_resident_weight_budget_gb == budget and component.profile_name is None

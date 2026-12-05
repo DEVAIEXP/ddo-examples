@@ -42,6 +42,7 @@ encoder/VAE routes and runtime capacities before comparing results.
 - [LTX image conditions and results](ltx23-image.md)
 - [LTX video conditions and results](ltx23-video.md)
 - [Qwen Image 2.1 conditions and results](qwen-image-21.md)
+- [MiniMax-H3 conditions and results](minimax-h3.md)
 - [Reproduction guide](reproduction.md)
 
 The model pages state resolution and generation settings separately for primary

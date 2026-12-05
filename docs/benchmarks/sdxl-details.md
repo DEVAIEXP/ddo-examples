@@ -45,9 +45,10 @@ python -B benchmarks/run_benchmark.py --platform windows --recipe sdxl --family 
 
 Executing a case (`--preflight` or `--execute`) requires installed DDO and
 allocator wheels, not editable source installs. The DDO runners need options
-that `0.1.0rc5` does not include. The `vmm-fast` and Leaf `record_stream` rows were
-executed by the controller with installed `0.1.0rc6.dev4` development candidate
-wheels; the other rows were measured with the runner commands shown in each section.
+that `0.1.0rc5` does not include. The Leaf `record_stream` row was executed by
+the controller with installed `0.1.0rc6.dev4` development candidate wheels, and
+the `vmm-fast` row with DDO `0.1.0rc6.dev8` and allocator `0.1.0rc6.dev13`; the
+other rows were measured with the runner commands shown in each section.
 
 ## Windows 1024×1024 — BF16 runtime control
 
@@ -129,12 +130,18 @@ unchanged layout. An earlier measurement with the outermost-item UNet units,
 Leaf text encoders and a resident VAE, otherwise the same, averaged 0.86 s/step
 at a 7.49 GiB denoising peak.
 
-The tracked total was 22.45 s, with full-run peaks of 6.07 GiB GPU and 6.93 GiB
-RSS. Encoding took 0.42 s. The sampling loop took 17.82 s (0.59 s/step), peaking
-at 6.07 GiB GPU and 6.92 GiB RSS. Decode took 0.52 s, peaking at 3.93 GiB GPU.
+The tracked total was 22.75 s, with full-run peaks of 6.07 GiB GPU and 6.93 GiB
+RSS. Encoding took 0.31 s. The sampling loop took 17.41 s (0.58 s/step), peaking
+at 6.07 GiB GPU and 6.93 GiB RSS. Decode took 0.52 s, peaking at 3.94 GiB GPU.
 The operating-system file cache was already warm for this run: loading the text
-encoders took 0.47 s against about 2.4 s in the runner-measured rows, so compare
-the denoising rows rather than the totals.
+encoders took 0.49 s against about 2.4 s in the runner-measured rows, so compare
+the denoising rows rather than the totals. The UNet reported 4,189 GPU prefetch
+hits and no fault failure or execution-plan mismatch; the GPU link was PCIe x16.
+
+This row was measured again after DDO's VMM Fast weight ownership was unified
+into a single component path. The PNG is identical to the earlier measurement
+with the `0.1.0rc6.dev4` candidates, which took 22.45 s in total and 17.82 s in
+the sampling loop.
 
 ### Windows 1024 Leaf record-stream
 

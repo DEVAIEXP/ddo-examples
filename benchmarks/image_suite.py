@@ -1168,7 +1168,9 @@ def execute_session(path, state, run, *, check_child=check_abandoned_child, veri
                       f"Attempt preserved at {output}", flush=True)
                 raise
         summary = measurement_summary(stages["measure"])
-        if plan["family"] == "model-features":
+        # Only cumulative feature plans (LTX) describe their features per case; other
+        # recipes reuse the family name without the cumulative comparison.
+        if plan["family"] == "model-features" and "model_features" in case:
             if __package__:
                 from .model_features_suite import feature_summary
             else:
@@ -1179,6 +1181,13 @@ def execute_session(path, state, run, *, check_child=check_abandoned_child, veri
             if reference.get("status") != "completed" or not receipts_valid(reference.get("artifacts", {})):
                 raise ValueError("The paired PNG control is incomplete or changed.")
             summary["output_difference"] = compare_pngs(reference["artifacts"], stages["measure"])
+        if case.get("mp4_reference_case"):
+            reference = cases[case["mp4_reference_case"]]
+            if reference.get("status") != "completed" or not receipts_valid(reference.get("artifacts", {})):
+                raise ValueError("The paired MP4 control is incomplete or changed.")
+            videos = [[sha for file, sha in artifacts.items() if Path(file).suffix == ".mp4"]
+                      for artifacts in (reference["artifacts"], stages["measure"])]
+            summary["mp4_sha256_matches_reference"] = videos[0] == videos[1]
         component_reference = state["identity"].get("vae_component_reference")
         if component_reference:
             if not receipts_valid(component_reference["artifacts"]):

@@ -12,6 +12,7 @@ These pages contain runner commands and model-specific options:
 - [LTX 2.3 image](ltx2-image.md)
 - [LTX 2.3 video and audio](ltx2-video.md)
 - [Qwen Image 2.1](qwen-image-21.md)
+- [MiniMax-H3 video and audio](minimax-h3.md) (experimental, Windows only)
 - [Stable Diffusion XL](sdxl.md) (experimental, not yet measured on a GPU)
 
 Run commands from the examples repository root. For options shared across models,

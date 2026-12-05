@@ -51,6 +51,15 @@ def environment_metadata():
     return {"python": sys.version, "executable": sys.executable, "package_versions": versions}
 
 
+def _json_control(value):
+    """A requested control as JSON data: paths, also inside lists such as repeated file options, become strings."""
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, (list, tuple)):
+        return [_json_control(item) for item in value]
+    return value
+
+
 class RunnerReporting:
     """Compose RunTracker with phase/error persistence, without changing its schema."""
 
@@ -59,9 +68,7 @@ class RunnerReporting:
         metrics.update(
             reporting_schema_version=2,
             status="running",
-            requested_controls={
-                key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()
-            },
+            requested_controls={key: _json_control(value) for key, value in vars(args).items()},
             environment=environment_metadata(),
         )
         self.tracker = tracker_factory(

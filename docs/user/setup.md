@@ -35,6 +35,8 @@ makes a feature available; select it separately in the model's runner.
 | --- | --- |
 | FlashAttention 2 | The `flash-attn` extra (Python 3.12, Torch 2.12.1+cu132; see your platform section) |
 | Sol-Attn for LTX video | FlashAttention 2 **and** Triton |
+| SageAttention for MiniMax-H3 | The `sage` extra (Windows wheel); see the [MiniMax-H3 guide](minimax-h3.md#attention-kernels) |
+| INT8 transformer for MiniMax-H3 (experimental) | The `kernels` extra (Triton); see the [MiniMax-H3 guide](minimax-h3.md#int8-transformer-experimental) |
 | Saved FP8 weight-only models | The `fp8` extra (TorchAO) |
 | SDNQ quantized models | The `sdnq` extra |
 
@@ -83,6 +85,15 @@ Install both dependencies in one command. The `kernels` extra selects
 
 ```powershell
 uv pip install --python $python --no-sources --link-mode copy --index-url https://pypi.org/simple/ --constraint "$examples/constraints.txt" -r "$examples/pyproject.toml" --extra flash-attn --extra kernels
+```
+
+### Optional: SageAttention
+
+This extra installs a community Windows wheel of SageAttention 2.2.0 for
+CUDA 13 and Torch 2.10 or newer:
+
+```powershell
+uv pip install --python $python --no-sources --link-mode copy --index-url https://pypi.org/simple/ --constraint "$examples/constraints.txt" -r "$examples/pyproject.toml" --extra sage
 ```
 
 ### Optional: FP8 or SDNQ
@@ -236,7 +247,7 @@ uv pip check --python "$python"
 
 ## Prepare model code and run
 
-Prepare the LTX and Qwen code clones using the same Python:
+Prepare the LTX, Qwen and MiniMax-H3 code clones using the same Python:
 
 ```powershell
 # Windows PowerShell

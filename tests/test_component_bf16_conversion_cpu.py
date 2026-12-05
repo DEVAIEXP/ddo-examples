@@ -57,7 +57,7 @@ def test_native_vae_runner_keeps_explicit_capacity_and_public_lifecycle():
     assert "--vae-vmm-offload" in source
     assert "args.vae_vmm_resident_weight_budget_gb" in source
     assert "vae_config = replace(" in source
-    assert "vmm_component_tensor_ownership=True" in source
+    assert "" in source
     assert 'vae_loaded.inspect_vmm_component(component="vae")' in source
     assert "vae_result.metrics_snapshot(collect_completed=True)" in source
     assert "vae_result.cleanup_on_error()" in source

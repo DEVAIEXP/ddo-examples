@@ -113,7 +113,6 @@ def parse_args(argv=None):
 def unet_vmm_config(config, device):
     """Native whole-component ownership for the UNet, on top of the vmm/auto route."""
     return replace(config, execution_device=device, offload_device="cpu", vmm_native_transport=True,
-                   vmm_component_tensor_ownership=True, vmm_execution_auxiliary_ownership=False,
                    vmm_module_pattern=".*")
 
 

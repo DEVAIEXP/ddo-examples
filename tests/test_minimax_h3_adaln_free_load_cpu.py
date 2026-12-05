@@ -281,3 +281,26 @@ def test_streaming_reader_matches_the_original_class_and_hands_out_one_block_at_
                                                               original._adaln_modulation_cache[key])
                for a, b in zip(block_a, block_b))
     original.clear_adaln_modulation()
+
+
+def test_prompt_embeds_capture_only_the_read_layer_bitwise(transformer_module):
+    """get_qwen3vl_prompt_embeds keeps one hidden state through a hook instead of output_hidden_states=True."""
+    import torch
+
+    encoders = importlib.import_module("diffusers_modules.local.encoders")
+    conditioner = tiny_conditioner()
+    token_ids = [3, 17, 42, 5, 99, 7, 11]
+
+    class Processor:
+        @staticmethod
+        def create_mm_token_type_ids(batch):
+            return [[0] * len(ids) for ids in batch]
+
+    layer = conditioner.model.language_model.layers[2]
+    with torch.no_grad():
+        expected = conditioner.model(**encoder_inputs()).hidden_states[3]
+        hooks = dict(layer._forward_hooks)
+        embeds = encoders.get_qwen3vl_prompt_embeds(conditioner, Processor(), token_ids, text_encoder_layer=3,
+                                                    device=torch.device("cpu"), dtype=torch.float32)
+    assert torch.equal(embeds, expected)
+    assert dict(layer._forward_hooks) == hooks  # the capture hook is removed after the call

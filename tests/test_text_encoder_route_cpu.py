@@ -55,7 +55,7 @@ def test_explicit_budget_and_component_config():
     base = DynamicOffloadConfig(execution_mode="vmm_fast_runtime", vmm_resident_weight_budget_gb=0.625)
     config = text_encoder.build_text_encoder_config(args, base)
     assert config.vmm_resident_weight_budget_gb == 6.0
-    assert config.vmm_component_tensor_ownership is True and config.vmm_page_mb == 2
+    assert config.vmm_native_transport is True and config.vmm_page_mb == 2
     assert base.vmm_resident_weight_budget_gb == 0.625  # Transformer ceiling unchanged.
 
 
