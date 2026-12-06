@@ -428,7 +428,23 @@ def test_public_native_vocabulary_and_total_capacity(path, monkeypatch, capsys):
     exposed = set(re.findall(r"--ddo-[a-z-]+", help_text))
     assert exposed == {"--ddo-backend", "--ddo-preset", "--ddo-vmm-resident-weight-budget-gb",
                        "--ddo-vmm-total-staging-gb", "--ddo-vmm-source-cache-gb", "--ddo-vmm-source-registered-gb",
-                       "--ddo-vmm-execution-backing-reclaim", "--ddo-profile"}
+                       "--ddo-vmm-execution-backing-reclaim", "--ddo-vmm-local-budget-ceiling", "--ddo-profile"}
+
+
+@pytest.mark.parametrize("path", PUBLIC_IMAGE_VMM + PUBLIC_VIDEO[-1:])
+def test_local_budget_ceiling_is_accepted_and_native_only(path, monkeypatch):
+    """The bootstrap consumes the value; the entry accepts and validates it."""
+    function = parser_body(path)
+    monkeypatch.setattr(sys, "argv", [str(path)])
+    assert function().ddo_vmm_local_budget_ceiling == "auto"
+    for value in ("on", "off"):
+        monkeypatch.setattr(sys, "argv", [str(path), "--ddo-vmm-local-budget-ceiling", value])
+        assert function().ddo_vmm_local_budget_ceiling == value
+    for argv in (["--ddo-vmm-local-budget-ceiling", "maybe"],
+                 ["--ddo-vmm-local-budget-ceiling", "on", "--ddo-preset", "nvme_baseline"]):
+        monkeypatch.setattr(sys, "argv", [str(path), *argv])
+        with pytest.raises(SystemExit):
+            function()
 
 
 @pytest.mark.parametrize("path", PUBLIC_IMAGE_VMM)

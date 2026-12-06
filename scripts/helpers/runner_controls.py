@@ -32,7 +32,8 @@ def _canonical_public_interface(parser, *, workload_profiles=False):
               "--no-show-ddo-profile": "--no-show-profile"}
     public_ddo = {"--ddo-backend", "--ddo-preset", "--ddo-vmm-resident-weight-budget-gb",
                   "--ddo-vmm-total-staging-gb", "--ddo-vmm-source-cache-gb",
-                  "--ddo-vmm-source-registered-gb", "--ddo-vmm-execution-backing-reclaim"}
+                  "--ddo-vmm-source-registered-gb", "--ddo-vmm-execution-backing-reclaim",
+                  "--ddo-vmm-local-budget-ceiling"}
     diagnostic = {"--preset", "--auxiliary-preset", "--pipeline-path", "--transformer-path",
                   "--fake-prompt", "--generation-repeats", "--transformer-prepare-repeats",
                   "--pre-vae-cleanup-repeats", "--resident-module-budget-gb",
@@ -127,6 +128,12 @@ def parse_common_arguments(parser, argv=None, *, purge_phases=("before_run", "af
     if (canonical_native or canonical_image or canonical_video) and "--ddo-vmm-source-cache-gb" in parser._option_string_actions:
         parser.add_argument("--ddo-vmm-execution-backing-reclaim", action=argparse.BooleanOptionalAction,
                             default=False, help="Release idle execution backing under pressure in vmm/auto; disabled unless explicitly enabled.")
+        # Read by the DDO bootstrap before CUDA-owning imports; parsed here so
+        # the entry accepts it and records the request.
+        parser.add_argument("--ddo-vmm-local-budget-ceiling", choices=("auto", "on", "off"), default="auto",
+                            help=("vmm/auto: keep new GPU memory below the Windows WDDM local budget "
+                                  "(detected per card at run time) so the driver does not page it to "
+                                  "system memory. auto applies it on Windows only (default)."))
     if image_slots and "--ddo-vmm-total-staging-gb" not in parser._option_string_actions:
         parser.add_argument("--ddo-vmm-total-staging-gb", type=float, default=None,
                             help="Total staging capacity in GiB; omitted preserves legacy per-slot defaults.")
@@ -149,6 +156,10 @@ def parse_common_arguments(parser, argv=None, *, purge_phases=("before_run", "af
         args.ddo_backend != "vmm" or args.ddo_preset != "auto"
     ):
         parser.error("--ddo-vmm-execution-backing-reclaim requires --ddo-backend vmm --ddo-preset auto")
+    if getattr(args, "ddo_vmm_local_budget_ceiling", "auto") != "auto" and (
+        args.ddo_backend != "vmm" or args.ddo_preset != "auto"
+    ):
+        parser.error("--ddo-vmm-local-budget-ceiling requires --ddo-backend vmm --ddo-preset auto")
     raw = sys.argv[1:] if argv is None else argv
     if getattr(args, "ddo_vmm_total_staging_gb", None) is not None and any(
         value.split("=", 1)[0] in ("--vmm-staging-buffer-gb", "--ddo-vmm-staging-buffer-gb") for value in raw

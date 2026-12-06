@@ -20,6 +20,7 @@ expose only a subset. Shared options use the same spelling and meaning.
 | `--ddo-vmm-source-cache-gb VALUE` | Retained source capacity in GiB |
 | `--ddo-vmm-source-registered-gb VALUE` | CUDA-registered source capacity in GiB |
 | `--ddo-vmm-execution-backing-reclaim` | Opt into pressure-triggered reclaim of idle execution backing in native fast |
+| `--ddo-vmm-local-budget-ceiling {auto,on,off}` | Keep new GPU memory of native fast below the Windows WDDM local budget (default `auto`: Windows only) |
 | `--vae-resident`, `--vae-leaf-offload`, `--vae-linear-offload` | Explicit VAE strategy, where implemented |
 | `--vae-tiling` / `--no-vae-tiling` | Spatial VAE tiling, where supported |
 
@@ -118,6 +119,7 @@ sampling and supported component options remain model-specific.
 | `--ddo-vmm-source-cache-gb` | 0 (disabled) | 0 (disabled) |
 | `--ddo-vmm-source-registered-gb` | 0 (inherits source-storage ceiling) | 0 (inherits source-storage ceiling) |
 | `--ddo-vmm-execution-backing-reclaim` | False | False |
+| `--ddo-vmm-local-budget-ceiling` | `auto` | `auto` |
 
 `vmm/auto` selects experimental native fast; `vmm/nvme_baseline` selects the
 protected NVMe runtime. This Qwen VMM entry requires backend `vmm`; use its
@@ -171,6 +173,19 @@ purge result rather than inferring success from a default. No administrator
 terminal is required when all purge phases are disabled.
 Outside Windows the helper is a safe no-op. Purge does not free live tensors or
 guarantee that native backing has returned to the driver.
+
+### Local budget ceiling
+
+The public VMM entries accept `--ddo-vmm-local-budget-ceiling auto|on|off`
+(default `auto`). The DDO bootstrap reads it before CUDA-owning imports and
+configures the native allocator of the fresh process. On Windows, with the
+NVIDIA driver's default sysmem fallback, GPU memory above the per-process WDDM
+budget is otherwise paged to system memory, which makes forwards slow and
+irregular. The ceiling observes that budget at run time for each card and
+releases the pool's own backing first. `auto` applies it on Windows only;
+`on` refuses to start when it cannot be applied; `off` disables it. A value
+other than `auto` requires `--ddo-backend vmm --ddo-preset auto`. See DDO's
+configuration guide for the mechanism and the reported counters.
 
 ### Execution backing reclaim
 
