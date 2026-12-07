@@ -473,7 +473,12 @@ def resolve_local_transformer_loader(blocks):
     return loader
 
 
-def run(args):
+def run(args, transformer_observer=None):
+    """Run the staged workflow; `transformer_observer` is for explicit diagnostic entries only (no CLI flag).
+
+    An observer is attached to the transformer after DDO and detached after the denoise; it must only read tensors.
+    Its `report()` is stored under `metrics["block_influence"]`.
+    """
     if args.transformer_fp8_weight_only:
         from scripts.helpers.model_sources import resolve_model_source
         args.model_path = str(resolve_model_source(args.model_path, local_files_only=args.local_files_only))
@@ -782,6 +787,8 @@ def run(args):
                 report(result.detach_auxiliary_cpu_sources(enabled=True), "transformer_auxiliary_sources")
             inspect("transformer_attached", transformer)
             tracker.step_end("attach_transformer", start)
+            if transformer_observer is not None:
+                transformer_observer.attach(transformer)
             purge_for_runner(args, settings, "before_transformer", record_event=tracker.record_event)
             start = tracker.step_start("denoise")
             denoise_context_report = metrics.setdefault("denoise_execution_context_executed", {})
@@ -819,6 +826,9 @@ def run(args):
                 report(operator_diagnostics.attach(allocation_diagnostics.attach(result.metrics_snapshot(execution_timing=execution_timer))),
                        "transformer_diagnostics")
             tracker.step_end("denoise", start)
+            if transformer_observer is not None:
+                metrics["block_influence"] = transformer_observer.report()
+                transformer_observer.detach()
             inspect("after_generation", transformer)
             retire_results()
         if fp8_chunk_handle is not None:
@@ -984,20 +994,20 @@ def run(args):
             raise monitor_error
 
 
-def main():
+def main(argv=None, transformer_observer=None):
     os.environ.setdefault("HF_MODULES_CACHE", str(ROOT / ".hf_modules_modular_video"))
 
     from ddo_vmm_bootstrap import ensure_vmm_fast_process, vmm_fast_requested
     if not any(flag in sys.argv[1:] for flag in ("--help", "-h", "--dry-run")) and vmm_fast_requested(default_backend="vmm"):
         ensure_vmm_fast_process()
-    args = parse_args()
+    args = parse_args(argv)
     if args.dry_run:
         print(json.dumps(describe_plan(args), indent=2))
         return
     ffmpeg_bin = os.getenv("DDO_RUNNER_FFMPEG_BIN", "")
     dll_directory = os.add_dll_directory(ffmpeg_bin) if os.name == "nt" and os.path.isdir(ffmpeg_bin) else None
     try:
-        run(args)
+        run(args, transformer_observer)
     finally:
         if dll_directory is not None:
             dll_directory.close()
