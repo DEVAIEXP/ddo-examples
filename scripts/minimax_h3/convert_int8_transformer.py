@@ -81,10 +81,13 @@ def main(argv=None) -> int:
     if not agreement.is_file():
         parser.error(f"{agreement} is missing: the agreement must accompany the converted weights.")
     config = json.loads((source / "config.json").read_text(encoding="utf-8"))
+    provenance = {"model": args.model_path, "snapshot": source.parent.name, "subfolder": args.subfolder}
+    if not Path(args.model_path).is_dir():
+        # A Hub download: record the repository path, not the local cache folder, so the record can be shared.
+        provenance["folder"] = f"{args.model_path}/{args.subfolder}"
     record = convert_checkpoint(
         source, args.output / args.subfolder, INT8_TARGETS, exclude=INT8_EXCLUDE, device=args.device,
-        shard_bytes=int(args.shard_gb * (1 << 30)),
-        provenance={"model": args.model_path, "snapshot": source.parent.name, "subfolder": args.subfolder})
+        shard_bytes=int(args.shard_gb * (1 << 30)), provenance=provenance)
     expected = 6 * int(config["num_layers"])
     if record["counts"]["quantized"] != expected:
         raise RuntimeError(f"Quantized {record['counts']['quantized']} linears, expected {expected}")

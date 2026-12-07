@@ -304,3 +304,25 @@ def test_converter_writes_the_selected_transformer_subfolder(tmp_path, monkeypat
                                       "Copyright © 2026 MiniMax. All Rights Reserved.")
     assert "Model Derivatives" in notice and "128 input columns" in notice and "redistribute" not in notice
     assert converter.source_folder(str(tmp_path / "model"), True) == tmp_path / "model" / "transformer"
+
+
+def test_converter_records_the_hub_path_instead_of_the_local_cache(tmp_path, monkeypatch):
+    """A Hub repository ID is recorded as `<repo>/<subfolder>`, so the shared record holds no local cache path."""
+    from scripts.minimax_h3 import convert_int8_transformer as converter
+
+    snapshot = tmp_path / "cache" / "snapshots" / "abc123"
+    (snapshot / "transformer").mkdir(parents=True)
+    (snapshot / "transformer" / "config.json").write_text(json.dumps({"num_layers": 2}))
+    (snapshot / "LICENSE").write_text("MiniMax H3 COMMUNITY LICENSE AGREEMENT\n", encoding="utf-8")
+    monkeypatch.setattr(converter, "source_folder", lambda model, local, subfolder: snapshot / subfolder)
+    calls = {}
+
+    def fake_convert(source_folder, output_folder, targets, **kwargs):
+        calls.update(provenance=kwargs["provenance"])
+        output_folder.mkdir(parents=True)
+        return {"counts": {"quantized": 12}}
+
+    monkeypatch.setattr("kernels.int8_quant.convert_checkpoint", fake_convert)
+    assert converter.main(["--model-path", "MiniMaxAI/MiniMax-H3", "--output", str(tmp_path / "out")]) == 0
+    assert calls["provenance"] == {"model": "MiniMaxAI/MiniMax-H3", "snapshot": "abc123", "subfolder": "transformer",
+                                   "folder": "MiniMaxAI/MiniMax-H3/transformer"}
