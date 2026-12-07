@@ -31,7 +31,7 @@ class Int8PlacementObserver:
     def attach(self, transformer):
         import torch
 
-        from int8_quant import Int8Linear
+        from kernels.int8_quant import Int8Linear
 
         def begin(module, args):
             self.forward_index += 1

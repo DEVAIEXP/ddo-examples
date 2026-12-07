@@ -119,8 +119,8 @@ magnitude). The first feed-forward linear was identical in every chunk, and at
 ### Exact recipe + INT8 transformer
 
 Exact recipe plus `--int8-transformer ROOT`, where `ROOT` holds a transformer
-converted locally with `scripts/minimax_h3/convert_int8_transformer.py
---group-size 128`. The six linears of every block (query, key, value, output and
+converted locally with `scripts/minimax_h3/convert_int8_transformer.py`. The
+six linears of every block (query, key, value, output and
 both feed-forward linears) use INT8 weights and INT8 activations after a
 group-256 Hadamard rotation, with one float32 scale per output channel and 128
 input columns on the weights and per row and 128 columns on the activations.
@@ -255,8 +255,7 @@ chunks took 214.79-216.57 s per forward.
 
 The BF16 row plus `--int8-transformer ROOT`, where `ROOT/transformer_ref` holds
 the `transformer_ref` partition converted with
-`scripts/minimax_h3/convert_int8_transformer.py --group-size 128 --subfolder
-transformer_ref` (300 quantized linears), and `--feed-forward-chunk-size 2048
+`scripts/minimax_h3/convert_int8_transformer.py --subfolder transformer_ref` (300 quantized linears), and `--feed-forward-chunk-size 2048
 --normalization-chunk-size 2048`. With 4096-row chunks the first two forwards
 took 631.84 s and 476.83 s with the card full, and the run was stopped; a short
 run with 2048-row chunks took 190.15 s and 177.76 s.

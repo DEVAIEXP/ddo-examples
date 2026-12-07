@@ -199,7 +199,6 @@ quantizes the block linears with a group-256 Hadamard rotation and one scale per
 
 ```powershell
 python -B scripts/minimax_h3/convert_int8_transformer.py `
-  --group-size 128 `
   --output D:/models/MiniMax-H3-int8-g128
 ```
 

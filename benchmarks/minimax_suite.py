@@ -154,7 +154,7 @@ def build_plan(suite, args):
     if int8 and args.int8_checkpoint is None:
         subfolder = " --subfolder transformer_ref" if reference else ""
         raise ValueError("Pass --int8-checkpoint with a transformer converted by "
-                         f"scripts/minimax_h3/convert_int8_transformer.py --group-size 128{subfolder}, or select a "
+                         f"scripts/minimax_h3/convert_int8_transformer.py{subfolder}, or select a "
                          "BF16 --case.")
     folder = suite.ROOT / "scripts/minimax_h3"
     common = ["--model-path", str(checkpoint), "--local-files-only", "--custom-blocks", str(blocks),
@@ -366,7 +366,7 @@ def main(suite, run):
     parser.add_argument("--custom-blocks", type=Path)
     parser.add_argument("--int8-checkpoint", type=Path,
                         help="Root folder of a transformer converted locally with "
-                             "scripts/minimax_h3/convert_int8_transformer.py --group-size 128 (INT8 cases).")
+                             "scripts/minimax_h3/convert_int8_transformer.py (INT8 cases).")
     parser.add_argument("--sdnq-model-path", type=Path,
                         help=f"Local {SDNQ_MODEL} snapshot (precision family). By default the pinned revision is "
                              "used from the Hugging Face cache; only its transformer is fetched when missing.")

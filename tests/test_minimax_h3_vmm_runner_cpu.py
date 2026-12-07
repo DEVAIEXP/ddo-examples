@@ -128,54 +128,10 @@ def test_invalid_block_cache_controls_are_rejected(argv):
         parse(argv)
 
 
-def test_int8_simulation_is_opt_in_gets_its_own_profile_and_no_profile_build():
-    optimized = ["--ddo-profile", "auto", "--text-encoder-read-layers-only", "--adaln-free-transformer"]
-    assert parse(optimized).int8_simulation is None
-    simulated = parse(optimized + ["--int8-simulation", "rowwise"])
-    rotated = parse(optimized + ["--int8-simulation", "convrot256", "--int8-simulation-stats", "4"])
-    assert parse(optimized + ["--int8-simulation", "convrot256_g128"]).int8_simulation == "convrot256_g128"
-    assert simulated.int8_simulation == "rowwise" and rotated.int8_simulation_stats == 4
-    assert len({simulated.ddo_profile, rotated.ddo_profile, parse(optimized).ddo_profile}) == 3
-    for argv in (["--int8-simulation", "rowwise", "--build-ddo-profile", "--ddo-profile", "auto"],
-                 ["--int8-simulation-stats", "4"], ["--int8-simulation", "rowwise", "--int8-simulation-stats", "0"],
-                 ["--int8-simulation", "fp8"]):
-        with pytest.raises(SystemExit):
-            parse(argv)
-
-
-def test_int8_simulation_targets_are_the_six_linears_of_every_main_block():
-    import torch
-
-    module = sys.modules["scripts.minimax_h3.run_dynamic_modular_vmm"]
-
-    class Attention(torch.nn.Module):
-        def __init__(self):
-            super().__init__()
-            self.to_q, self.to_k, self.to_v = (torch.nn.Linear(4, 4, bias=False) for _ in range(3))
-            self.to_out = torch.nn.ModuleList([torch.nn.Linear(4, 4, bias=False), torch.nn.Dropout(0.0)])
-
-    class Block(torch.nn.Module):
-        def __init__(self):
-            super().__init__()
-            self.attn = Attention()
-            self.ff = torch.nn.Module()
-            proj = torch.nn.Module()
-            proj.proj = torch.nn.Linear(4, 16, bias=False)
-            self.ff.net = torch.nn.ModuleList([proj, torch.nn.Dropout(0.0), torch.nn.Linear(8, 4, bias=False)])
-
-    transformer = torch.nn.Module()
-    transformer.transformer_blocks = torch.nn.ModuleList([Block(), Block()])
-    transformer.refiner = Block()  # not a target
-    targets = module.int8_simulation_targets(transformer)
-    first = transformer.transformer_blocks[0]
-    assert len(targets) == 12 and list(targets.values())[:6] == [
-        first.attn.to_q.weight, first.attn.to_k.weight, first.attn.to_v.weight, first.attn.to_out[0].weight,
-        first.ff.net[0].proj.weight, first.ff.net[2].weight]
-    assert list(targets)[6] == "transformer_blocks.1.attn.to_q"
-    assert all(target is not transformer.refiner.attn.to_q.weight for target in targets.values())
-    del transformer.transformer_blocks[1].attn.to_v
-    with pytest.raises(RuntimeError, match="attn.to_v"):
-        module.int8_simulation_targets(transformer)
+@pytest.mark.parametrize("argv", [["--int8-simulation", "rowwise"], ["--int8-simulation-stats", "4"]])
+def test_archived_int8_simulation_controls_are_rejected(argv):
+    with pytest.raises(SystemExit):
+        parse(["--ddo-profile", "auto", "--adaln-free-transformer"] + argv)
 
 
 def test_int8_transformer_needs_a_converted_folder_and_the_adaln_table(tmp_path):
@@ -187,10 +143,8 @@ def test_int8_transformer_needs_a_converted_folder_and_the_adaln_table(tmp_path)
     (folder / "transformer" / "int8_quantization.json").write_text("{}")
     args = parse(base + ["--int8-transformer", str(folder)])
     assert args.int8_transformer == folder and args.ddo_profile != parse(base).ddo_profile
-    for argv in (["--int8-transformer", str(folder)],
-                 base + ["--int8-transformer", str(folder), "--int8-simulation", "rowwise"]):
-        with pytest.raises(SystemExit):
-            parse(argv)
+    with pytest.raises(SystemExit):  # no AdaLN table
+        parse(["--int8-transformer", str(folder)])
 
 
 def test_t2va_stays_the_default_and_rejects_references(tmp_path):

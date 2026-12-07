@@ -1,7 +1,9 @@
-"""INT8 W8A8 ConvRot conversion and loading with the generic int8_quant module (CPU only, comfy-kitchen eager).
+"""INT8 W8A8 group-128 ConvRot conversion and loading with the generic kernels.int8_quant module (CPU only).
 
 Generic checks use a plain module; the integration checks convert a tiny MiniMax-H3 checkpoint with the MiniMax
-target patterns and load it through `int8_model_class` around the unchanged custom-block class.
+target patterns and load it through `int8_model_class` around the unchanged custom-block class. The Triton kernels
+need CUDA, so CPU forwards replace `int8_linear_g128` with `reference_int8_linear_g128`, a plain PyTorch statement of
+the same scheme; the GPU kernels are checked against it by the activation interpreter test and the GPU gates.
 """
 
 import importlib
@@ -16,42 +18,65 @@ ROOT = Path(__file__).resolve().parents[1]
 BLOCKS = ROOT / "modular_diffusers" / "custom_blocks" / "minimax_h3"
 LINEARS = ("attn.to_q", "attn.to_k", "attn.to_v", "attn.to_out.0", "ff.net.0.proj", "ff.net.2")
 
-pytestmark = pytest.mark.skipif(importlib.util.find_spec("comfy_kitchen") is None,
-                                reason="comfy-kitchen is not installed")
+pytestmark = pytest.mark.skipif(importlib.util.find_spec("triton") is None,
+                                reason="Triton (the kernels extra) is not installed")
 needs_blocks = pytest.mark.skipif(not (BLOCKS / "modular_config.json").is_file(),
                                   reason="the ignored minimax_h3 custom-block clone is not present")
 
 
-def test_int8_linear_with_convrot_is_close_to_the_float_linear():
+def reference_int8_linear_g128(x, weight, weight_scale, bias=None):
+    """The scheme in plain PyTorch: rotate each 256-column activation group, quantize per row and 128 columns,
+    multiply the dequantized operands (the rotation is orthonormal, so it cancels in the product)."""
     import torch
-    from comfy_kitchen.tensor.int8 import TensorWiseINT8Layout
 
-    from int8_quant import Int8Linear
+    from kernels.int8_quant.triton_g128 import GROUP, ROTATION, regular_hadamard
+
+    x_2d = x.reshape(-1, x.shape[-1]).float()
+    rotated = (x_2d.reshape(x_2d.shape[0], -1, ROTATION) @ regular_hadamard()).reshape(x_2d.shape[0], -1, GROUP)
+    scale = rotated.abs().amax(-1, keepdim=True).clamp_min(torch.finfo(torch.float32).tiny) / 127
+    activation = ((rotated / scale).round().clamp(-127, 127) * scale).reshape(x_2d.shape)
+    dequantized = (weight.float().reshape(weight.shape[0], -1, GROUP) * weight_scale.unsqueeze(-1)).reshape(
+        weight.shape)
+    out = activation @ dequantized.T
+    if bias is not None:
+        out = out + bias.float()
+    return out.reshape(*x.shape[:-1], weight.shape[0]).to(x.dtype)
+
+
+@pytest.fixture
+def cpu_kernel(monkeypatch):
+    monkeypatch.setattr("kernels.int8_quant.triton_g128.int8_linear_g128", reference_int8_linear_g128)
+
+
+def test_int8_linear_is_close_to_the_float_linear(cpu_kernel):
+    import torch
+
+    from kernels.int8_quant import Int8Linear
+    from kernels.int8_quant.triton_g128 import quantize_weight_g128
 
     torch.manual_seed(0)
     weight = torch.randn(64, 512) * 0.05
     x = torch.randn(8, 512).to(torch.bfloat16)
-    qdata, params = TensorWiseINT8Layout.quantize(weight, is_weight=True, per_channel=True, convrot=True,
-                                                  convrot_groupsize=256)
     layer = Int8Linear(512, 64)
-    layer.weight.data.copy_(qdata)
-    layer.weight_scale.data.copy_(params.scale.reshape(-1, 1))
+    values, scales = quantize_weight_g128(weight)
+    layer.weight.data.copy_(values)
+    layer.weight_scale.data.copy_(scales)
     reference = x.float() @ weight.T
-    relative = ((layer(x).float() - reference).norm() / reference.norm()).item()
-    assert relative < 0.03
-    layer.convrot_groupsize = None  # a rotated weight without the activation rotation is wrong
-    assert ((layer(x).float() - reference).norm() / reference.norm()).item() > 0.5
+    assert ((layer(x).float() - reference).norm() / reference.norm()).item() < 0.03
+    with pytest.raises(ValueError):
+        Int8Linear(300, 8)
 
 
 def test_replace_linears_matches_full_names_only():
     import torch
 
-    from int8_quant import Int8Linear, replace_linears
+    from kernels.int8_quant import Int8Linear, replace_linears
 
     model = torch.nn.Sequential(torch.nn.Linear(256, 256), torch.nn.Sequential(torch.nn.Linear(256, 256)))
     assert replace_linears(model, [r"1\.0"]) == ["1.0"]
     assert type(model[0]) is torch.nn.Linear and isinstance(model[1][0], Int8Linear)
     assert model[1][0].bias is not None and model[1][0].weight.dtype == torch.int8
+    assert tuple(model[1][0].weight_scale.shape) == (256, 2)
     with pytest.raises(ValueError):
         replace_linears(model, [r"absent"])
 
@@ -70,8 +95,8 @@ def transformer_module(monkeypatch):
 def checkpoints(transformer_module, tmp_path):
     import torch
 
-    from int8_quant import convert_checkpoint
-    from scripts.minimax_h3.convert_int8_transformer import CONVROT_GROUPSIZE, INT8_EXCLUDE, INT8_TARGETS
+    from kernels.int8_quant import convert_checkpoint
+    from scripts.minimax_h3.convert_int8_transformer import INT8_EXCLUDE, INT8_TARGETS
 
     torch.manual_seed(0)
     original = transformer_module.MiniMaxH3Transformer3DModel(
@@ -85,9 +110,8 @@ def checkpoints(transformer_module, tmp_path):
     source = tmp_path / "snapshot" / "transformer"
     original.save_pretrained(source, max_shard_size="400KB")
     output = tmp_path / "int8" / "transformer"
-    record = convert_checkpoint(source, output, INT8_TARGETS, exclude=INT8_EXCLUDE,
-                                convrot_groupsize=CONVROT_GROUPSIZE, shard_bytes=1 << 20, notice="notice\n",
-                                log=lambda message: None)
+    record = convert_checkpoint(source, output, INT8_TARGETS, exclude=INT8_EXCLUDE, shard_bytes=1 << 20,
+                                notice="notice\n", log=lambda message: None)
     return source, output, record
 
 
@@ -112,27 +136,42 @@ def test_conversion_writes_int8_linears_scales_and_the_record(checkpoints):
     import torch
     from safetensors import safe_open
 
-    from int8_quant import read_conversion
+    from kernels.int8_quant import read_conversion
 
     source, output, record = checkpoints
     index = json.loads((output / "diffusion_pytorch_model.safetensors.index.json").read_text())["weight_map"]
     original = json.loads((source / "diffusion_pytorch_model.safetensors.index.json").read_text())["weight_map"]
     assert record["counts"]["quantized"] == 12 and record["shards"] > 1
+    assert record["group_size"] == 128 and record["backend"] == "triton_g128" and record["convrot_groupsize"] == 256
     expected = {key for key in original if ".adaln_proj." not in key}
     expected |= {f"transformer_blocks.{i}.{name}.weight_scale" for i in range(2) for name in LINEARS}
     assert set(index) == expected
-    assert not any(key.endswith(".comfy_quant") for key in index)
     with safe_open(str(output / index["transformer_blocks.1.ff.net.2.weight"]), framework="pt") as handle:
         assert handle.get_tensor("transformer_blocks.1.ff.net.2.weight").dtype == torch.int8
-        assert json.loads(handle.metadata()["ddo_int8"])["convrot_groupsize"] == 256
+        assert json.loads(handle.metadata()["ddo_int8"])["group_size"] == 128
     assert read_conversion(output)["format"] == "ddo_int8_w8a8_v1"
     assert (output / "NOTICE.txt").read_text() == "notice\n"
     assert (output / "config.json").read_text() == (source / "config.json").read_text()
 
 
 @needs_blocks
+def test_read_conversion_refuses_per_channel_records(checkpoints, tmp_path):
+    from kernels.int8_quant import CONVERSION_FILE, read_conversion
+
+    _, output, record = checkpoints
+    old = tmp_path / "per_channel"
+    old.mkdir()
+    (old / CONVERSION_FILE).write_text(json.dumps({**record, "group_size": 0}))
+    with pytest.raises(ValueError, match="per-channel"):
+        read_conversion(old)
+    (old / CONVERSION_FILE).write_text(json.dumps({key: value for key, value in record.items() if key != "group_size"}))
+    with pytest.raises(ValueError):
+        read_conversion(old)
+
+
+@needs_blocks
 def test_conversion_refuses_a_non_empty_output(checkpoints):
-    from int8_quant import convert_checkpoint
+    from kernels.int8_quant import convert_checkpoint
 
     source, output, record = checkpoints
     with pytest.raises(FileExistsError):
@@ -140,14 +179,15 @@ def test_conversion_refuses_a_non_empty_output(checkpoints):
 
 
 @needs_blocks
-def test_unchanged_model_class_loads_int8_and_stays_close_to_bfloat16(transformer_module, checkpoints, caplog):
+def test_unchanged_model_class_loads_int8_and_stays_close_to_bfloat16(transformer_module, checkpoints, caplog,
+                                                                     cpu_kernel):
     import torch
 
-    from int8_quant import Int8Linear, int8_model_class
+    from kernels.int8_quant import Int8Linear, int8_model_class
 
     source, output, record = checkpoints
     base = transformer_module.MiniMaxH3SplitAdaLNTransformer3DModel
-    model_class = int8_model_class(base, record["targets"], record["convrot_groupsize"])
+    model_class = int8_model_class(base, record["targets"])
     assert not hasattr(base, "_int8_targets")  # the custom-block class itself is untouched
     caplog.set_level(logging.WARNING)
     model = model_class.from_pretrained(output, torch_dtype=torch.bfloat16).eval()
@@ -156,6 +196,7 @@ def test_unchanged_model_class_loads_int8_and_stays_close_to_bfloat16(transforme
     block = model.transformer_blocks[0]
     assert isinstance(block.attn.to_out[0], Int8Linear) and isinstance(block.ff.net[0].proj, Int8Linear)
     assert block.ff.net[2].weight.dtype == torch.int8 and block.ff.net[2].weight_scale.dtype == torch.float32
+    assert tuple(block.ff.net[2].weight_scale.shape) == (256, 256 // 128)
     assert type(model.token_refiner.refiner_blocks[0].attn.to_q) is torch.nn.Linear
     assert model.dtype == torch.bfloat16 and model.block_dtype() == torch.bfloat16
 
@@ -172,48 +213,21 @@ def test_unchanged_model_class_loads_int8_and_stays_close_to_bfloat16(transforme
         assert 0 < relative < 0.1, relative
 
 
-@needs_blocks
-def test_comfyui_style_entries_are_ignored_on_load(transformer_module, checkpoints, tmp_path, caplog):
-    """A checkpoint carrying ComfyUI `int8_tensorwise` ConvRot entries (`<name>.comfy_quant`) loads the same."""
-    import torch
-    from safetensors.torch import load_file, save_file
-
-    from int8_quant import int8_model_class
-
-    _, output, record = checkpoints
-    comfy = tmp_path / "comfy"
-    comfy.mkdir()
-    (comfy / "config.json").write_text((output / "config.json").read_text())
-    tensors = {}
-    for shard in output.glob("*.safetensors"):
-        tensors.update(load_file(shard))
-    conf = json.dumps({"format": "int8_tensorwise", "convrot": True, "convrot_groupsize": 256}).encode()
-    for i in range(2):
-        for name in LINEARS:
-            tensors[f"transformer_blocks.{i}.{name}.comfy_quant"] = torch.tensor(list(conf), dtype=torch.uint8)
-    save_file(tensors, str(comfy / "diffusion_pytorch_model.safetensors"))
-    model_class = int8_model_class(transformer_module.MiniMaxH3SplitAdaLNTransformer3DModel, record["targets"])
-    caplog.set_level(logging.WARNING)
-    model = model_class.from_pretrained(comfy, torch_dtype=torch.bfloat16)
-    assert not [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
-    assert torch.equal(model.transformer_blocks[1].attn.to_q.weight, tensors["transformer_blocks.1.attn.to_q.weight"])
-
-
-def test_group128_weight_quantization_matches_the_simulated_scheme():
+def test_group128_weight_quantization_is_per_group_symmetric_after_the_rotation():
     import torch
 
-    from int8_quant.triton_g128 import GROUP, quantize_weight_g128, regular_hadamard
-    from int8_simulation import fake_quant_symmetric
-    from int8_simulation import regular_hadamard as simulated_hadamard
+    from kernels.int8_quant.triton_g128 import GROUP, quantize_weight_g128, regular_hadamard
 
-    assert torch.equal(regular_hadamard(), simulated_hadamard(256))
+    h = regular_hadamard()
+    assert torch.allclose(h @ h.T, torch.eye(256), atol=1e-6) and torch.equal(h, h.T)
     generator = torch.Generator().manual_seed(9)
     weight = (torch.randn(96, 512, generator=generator) * 0.05).to(torch.bfloat16)
     values, scales = quantize_weight_g128(weight, chunk_rows=40)
     assert values.dtype == torch.int8 and scales.shape == (96, 512 // GROUP)
     dequantized = (values.float().reshape(96, -1, GROUP) * scales.unsqueeze(-1)).reshape(96, 512)
-    h = regular_hadamard()
-    expected = fake_quant_symmetric((weight.float().reshape(96, -1, 256) @ h).reshape(96, 512), GROUP)
+    rotated = (weight.float().reshape(96, -1, 256) @ h).reshape(96, -1, GROUP)
+    scale = rotated.abs().amax(-1, keepdim=True) / 127
+    expected = ((rotated / scale).round().clamp(-127, 127) * scale).reshape(96, 512)
     assert torch.allclose(dequantized, expected, atol=1e-6)
     with pytest.raises(ValueError):
         quantize_weight_g128(torch.randn(4, 300))
@@ -221,7 +235,7 @@ def test_group128_weight_quantization_matches_the_simulated_scheme():
 
 _INTERPRETED_ACTIVATION_CHECK = """
 import torch, triton
-from int8_quant import triton_g128 as g
+from kernels.int8_quant import triton_g128 as g
 torch.manual_seed(0)
 # The interpreter computes bfloat16 tl.dot incorrectly, so the check passes a float32 Hadamard (production uses the
 # exact bfloat16 one; the GPU gate checks that product). It still covers indexing, the row loop, scales and rounding.
@@ -258,32 +272,6 @@ def test_activation_quantizer_matches_the_dense_rotation_in_the_triton_interpret
     assert result.returncode == 0 and result.stdout.strip().endswith("ok"), result.stderr[-2000:]
 
 
-@needs_blocks
-def test_group128_conversion_and_loading_build_per_group_scales(transformer_module, checkpoints, tmp_path, caplog):
-    import torch
-
-    from int8_quant import Int8Linear, convert_checkpoint, int8_model_class, read_conversion
-    from scripts.minimax_h3.convert_int8_transformer import CONVROT_GROUPSIZE, INT8_EXCLUDE, INT8_TARGETS
-
-    source, per_channel, _ = checkpoints
-    output = tmp_path / "int8_g128" / "transformer"
-    record = convert_checkpoint(source, output, INT8_TARGETS, exclude=INT8_EXCLUDE, convrot_groupsize=CONVROT_GROUPSIZE,
-                                shard_bytes=1 << 20, log=lambda message: None, group_size=128)
-    assert record["group_size"] == 128 and record["backend"] == "triton_g128" and record["counts"]["quantized"] == 12
-    assert read_conversion(per_channel)["group_size"] == 0
-    model_class = int8_model_class(transformer_module.MiniMaxH3SplitAdaLNTransformer3DModel, record["targets"],
-                                   record["convrot_groupsize"], group_size=record["group_size"])
-    caplog.set_level(logging.WARNING)
-    model = model_class.from_pretrained(output, torch_dtype=torch.bfloat16)
-    assert not [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
-    layer = model.transformer_blocks[1].ff.net[2]
-    assert isinstance(layer, Int8Linear) and layer.group_size == 128
-    assert layer.weight.dtype == torch.int8 and tuple(layer.weight_scale.shape) == (256, 256 // 128)
-    assert layer.weight_scale.dtype == torch.float32
-    with pytest.raises(ValueError):
-        Int8Linear(300, 8, group_size=128)
-
-
 def test_converter_writes_the_selected_transformer_subfolder(tmp_path, monkeypatch):
     """`--subfolder transformer_ref` reads and writes the ref2va transformer in the original layout."""
     import json
@@ -301,9 +289,9 @@ def test_converter_writes_the_selected_transformer_subfolder(tmp_path, monkeypat
         output_folder.mkdir(parents=True)
         return {"counts": {"quantized": 12}}
 
-    monkeypatch.setattr("int8_quant.convert_checkpoint", fake_convert)
+    monkeypatch.setattr("kernels.int8_quant.convert_checkpoint", fake_convert)
     argv = ["--model-path", str(tmp_path / "model"), "--output", str(tmp_path / "out"),
-            "--subfolder", "transformer_ref", "--group-size", "128"]
+            "--subfolder", "transformer_ref"]
     with pytest.raises(SystemExit):  # the agreement must accompany the converted weights
         converter.main(argv)
     (tmp_path / "model" / "LICENSE").write_text("MiniMax H3 COMMUNITY LICENSE AGREEMENT\n", encoding="utf-8")

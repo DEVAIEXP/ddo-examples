@@ -7,6 +7,21 @@ Sana checkout or runtime download is required. Use the same optional dependencie
 in the runner's environment on Windows, native Linux and WSL; see
 [setup](../docs/user/setup.md#optional-sol-attn-for-ltx-video).
 
+## INT8 linears (`int8_quant`)
+
+`int8_quant/` holds the experimental INT8 W8A8 linears used by the MiniMax-H3
+runner's `--int8-transformer` and by
+`scripts/minimax_h3/convert_int8_transformer.py`: a group-256 regular Hadamard
+rotation (ConvRot) with one float32 scale per output channel and 128 input
+columns on the weights and per row and 128 columns on the activations. The
+module is model-agnostic: the converter selects the target linears, and
+`int8_model_class` replaces them in an unchanged Diffusers model class before
+the weights load. The kernels in `int8_quant/triton_g128.py` were written for
+this repository from the scheme's definition and contain no third-party kernel
+code. They need the `kernels` extra (Triton); importing the package does not
+import Triton. See the
+[MiniMax-H3 guide](../docs/user/minimax-h3.md#int8-transformer-experimental).
+
 ## Sol-Attn provenance and licenses
 
 `sol_attn/` is an unmodified copy of

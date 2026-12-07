@@ -27,7 +27,15 @@ and the [measured results](../benchmarks/ltx23-video.md) for the selected GPU
 validation and quality scope. Shared loading does not establish acceptance
 for every runner, shape or GPU.
 
-## Origin and licenses
+## INT8 linears for MiniMax-H3
+
+`kernels/int8_quant` holds the experimental INT8 transformer linears: a
+group-256 Hadamard rotation with one scale per 128 input columns, computed by
+Triton kernels written for this repository. They are used only when the
+MiniMax-H3 runner gets `--int8-transformer`; install the `kernels` extra and
+see the [MiniMax-H3 guide](minimax-h3.md#int8-transformer-experimental).
+
+## Sol-Attn origin and licenses
 
 The 57 upstream files were copied without modification from
 [NVlabs/Sana revision 781e834](https://github.com/NVlabs/Sana/tree/781e8341fb3b29d3aea5d50265772e9619340b66/techniques/sparse_backends/sol_attn).

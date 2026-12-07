@@ -152,20 +152,9 @@ def parse_args(argv=None):
                         help="Storage dtype of the reused span updates (default float32).")
     parser.add_argument("--int8-transformer", type=Path, metavar="ROOT",
                         help="Load the transformer from ROOT/transformer, an INT8 W8A8 ConvRot checkpoint converted "
-                             "locally with scripts/minimax_h3/convert_int8_transformer.py; the local int8_quant "
-                             "module builds the six block linears as INT8 layers (needs --adaln-free-transformer "
-                             "and --adaln-table; a group-128 checkpoint runs on the module's Triton kernels, a "
-                             "per-channel checkpoint on comfy-kitchen). Approximate: changes the output.")
-    parser.add_argument("--int8-simulation", choices=("rowwise", "convrot256", "convrot256_g128"),
-                        help="Quality check of INT8 W8A8 (local int8_simulation module): the six linears of every "
-                             "transformer block compute with per-row INT8 activations and per-channel INT8 weights, "
-                             "simulated with integer-valued bfloat16 GEMMs; convrot256 first rotates activations and "
-                             "weights by a group-256 Hadamard matrix; convrot256_g128 uses the regular Hadamard and one "
-                             "scale per 128 input columns on both sides (dequantized TF32 products). Changes the "
-                             "output; the time is not an INT8 time.")
-    parser.add_argument("--int8-simulation-stats", type=int, metavar="N",
-                        help="With --int8-simulation: also compute the exact bfloat16 product on every N-th row chunk "
-                             "and record each linear's relative error per forward (slower).")
+                             "locally with scripts/minimax_h3/convert_int8_transformer.py; kernels.int8_quant builds "
+                             "the six block linears as group-128 INT8 layers on its Triton kernels (needs "
+                             "--adaln-free-transformer and --adaln-table). Approximate: changes the output.")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/minimax_h3_vmm")
     add_transformer_attention_argument(parser)
     add_text_encoder_arguments(parser)
@@ -220,16 +209,10 @@ def parse_args(argv=None):
             parser.error(str(error))
     else:
         args.block_cache_policy = None
-    if args.int8_simulation and args.build_ddo_profile:
-        parser.error("A VMM profile build times the normal forward; build it without --int8-simulation.")
-    if args.int8_simulation_stats is not None and (not args.int8_simulation or args.int8_simulation_stats < 1):
-        parser.error("--int8-simulation-stats needs --int8-simulation and a positive chunk interval.")
     if args.int8_transformer is not None:
         if not args.adaln_free_transformer or args.adaln_table is None:
             parser.error("--int8-transformer needs --adaln-free-transformer and --adaln-table (it has no AdaLN "
                          "projections; a missing table is computed from the original checkpoint).")
-        if args.int8_simulation:
-            parser.error("--int8-transformer already computes in INT8; it cannot be combined with --int8-simulation.")
         subfolder = transformer_subfolder(args.workflow)
         if not (args.int8_transformer / subfolder / "int8_quantization.json").is_file():
             parser.error(f"{args.int8_transformer} has no {subfolder}/int8_quantization.json; convert it first "
@@ -264,31 +247,9 @@ def transformer_profile_options(args):
         options += ("inplace_residuals",)
     if args.rotary_without_concat:
         options += ("rotary_without_concat",)
-    if args.int8_simulation:
-        options += ("int8_simulation",)
     if args.int8_transformer is not None:
         options += ("int8_transformer",)
     return options
-
-
-INT8_SIMULATION_LINEARS = ("attn.to_q", "attn.to_k", "attn.to_v", "attn.to_out.0", "ff.net.0.proj", "ff.net.2")
-
-
-def int8_simulation_targets(transformer):
-    """Weights of the six linears of every main transformer block (300 for MiniMax-H3), by name
-    (`transformer_blocks.<i>.<linear>`); the token refiner, embeddings, text projection and output heads stay
-    bfloat16."""
-    import torch  # after the allocator bootstrap, like main()
-
-    targets = {}
-    for index, block in enumerate(transformer.transformer_blocks):
-        modules = dict(block.named_modules())
-        for name in INT8_SIMULATION_LINEARS:
-            module = modules.get(name)
-            if not isinstance(module, torch.nn.Linear):
-                raise RuntimeError(f"Transformer block has no linear {name!r} for --int8-simulation")
-            targets[f"transformer_blocks.{index}.{name}"] = module.weight
-    return targets
 
 
 def profile_build_grid_points():
@@ -399,8 +360,6 @@ def main(argv=None, transformer_observer=None):
                                 "inplace_residuals": args.inplace_residuals,
                                 "rotary_without_concat": args.rotary_without_concat,
                                 "block_cache_policy": args.block_cache_policy,
-                                "int8_simulation": args.int8_simulation,
-                                "int8_simulation_stats": args.int8_simulation_stats,
                                 "int8_transformer": str(args.int8_transformer) if args.int8_transformer else None},
         "diffusers_source": diffusers.__file__,
     }
@@ -520,15 +479,13 @@ def main(argv=None, transformer_observer=None):
             transformer_source = model
             if args.int8_transformer is not None:
                 # A locally converted INT8 checkpoint: same parameter names, INT8 block linears with float32 scales,
-                # mapped by DDO like any other tensor. The model class is unchanged: int8_quant builds the listed
-                # linears as INT8 layers before the weights load. The AdaLN table comes from the original checkpoint.
-                from int8_quant import int8_model_class, read_conversion
+                # mapped by DDO like any other tensor. The model class is unchanged: kernels.int8_quant builds the
+                # listed linears as group-128 INT8 layers before the weights load. The AdaLN table comes from the
+                # original checkpoint.
+                from kernels.int8_quant import int8_model_class, read_conversion
 
                 record = read_conversion(args.int8_transformer / subfolder)
-                # The checkpoint's scheme selects the kernel: per channel -> comfy-kitchen, group 128 -> own Triton.
-                transformer_class = int8_model_class(custom.MiniMaxH3SplitAdaLNTransformer3DModel,
-                                                     record["targets"], record["convrot_groupsize"],
-                                                     group_size=record["group_size"])
+                transformer_class = int8_model_class(custom.MiniMaxH3SplitAdaLNTransformer3DModel, record["targets"])
                 transformer_source = str(args.int8_transformer)
                 metrics["int8_quantization"] = record
             # DDO's weight-aware loader associates checkpoint slices for native ownership; the AdaLN-free class
@@ -623,18 +580,6 @@ def main(argv=None, transformer_observer=None):
             # Attached after DDO, so the skipped blocks' submodule hooks simply do not run on reuse forwards.
             block_cache = apply_block_cache(transformer, transformer.transformer_blocks,
                                             BlockCachePolicy.from_dict(args.block_cache_policy))
-        int8_simulation = None
-        if args.int8_simulation:
-            from int8_simulation import Int8SimulationMode
-
-            # Selected after DDO attached, by parameter identity; the mode raises if a forward misses one of them.
-            int8_simulation = Int8SimulationMode(
-                int8_simulation_targets(transformer),
-                rotation_group=256 if args.int8_simulation.startswith("convrot256") else 0,
-                group_size=128 if args.int8_simulation == "convrot256_g128" else 0,
-                stats_every=args.int8_simulation_stats)
-            int8_simulation_hook = transformer.register_forward_pre_hook(
-                lambda module, args, mode=int8_simulation: mode.begin_forward())
         with result.cleanup_on_error():
             with run.phase("denoise"):
                 last_callback = time.perf_counter()
@@ -668,8 +613,7 @@ def main(argv=None, transformer_observer=None):
                 after_denoise = stage(custom.MiniMaxH3AfterDenoiseStep())
                 with transformer_attention(transformer, args.transformer_attention, metrics,
                                            trace_operators=args.trace_attention_operators), timer, \
-                        result.profile_run() as profile_report, \
-                        (int8_simulation if int8_simulation is not None else contextlib.nullcontext()):
+                        result.profile_run() as profile_report:
                     # CPU readback of both latents is the completion boundary; no per-step waits.
                     denoised = denoise(state=prepared, prompt_embeds=encoded["prompt_embeds"].to(device))
                     outputs = after_denoise(state=denoised, output=["latents", "audio_latents"])
@@ -682,11 +626,6 @@ def main(argv=None, transformer_observer=None):
             if transformer_observer is not None:
                 metrics["block_influence"] = transformer_observer.report()
                 transformer_observer.detach()
-            if int8_simulation is not None:
-                int8_simulation_hook.remove()
-                int8_simulation.finish()
-                metrics["int8_simulation"] = int8_simulation.report()
-                del int8_simulation
             if block_cache is not None:
                 metrics["block_cache"] = block_cache.report()
                 block_cache.remove()
