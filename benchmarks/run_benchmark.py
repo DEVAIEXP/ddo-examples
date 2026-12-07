@@ -34,6 +34,9 @@ VIDEO_ATTENTION_CASES = {
 }
 SOL_ATTN_REVISION = "781e8341fb3b29d3aea5d50265772e9619340b66"
 FP8_CASE = "fp8-weight-only"
+# Locally converted group-128 INT8 transformer (kernels.int8_quant), by video self-attention backend.
+INT8_CASES = {"int8-g128": "default", "int8-g128-flash-attn2": "flash-attn2", "int8-g128-sol-attn": "sol-attn"}
+INT8_KERNEL_SOURCES = ("kernels/int8_quant/__init__.py", "kernels/int8_quant/triton_g128.py")
 VIDEO_BLOCKS_REVISION = "ae42dd1a04346f2f1e4ab11c209ea4af5357dd6e"
 NORMALIZATION_CASE = "sdpa-normalization-1024"
 REFERENCE_CASE = "sdpa-reference-5s"
@@ -419,6 +422,54 @@ def video_fp8_plan(args):
     return plan
 
 
+def video_int8_plan(args):
+    """The measured VMM Fast SDPA workload with the INT8 transformer and the case's attention backend.
+
+    The INT8 transformer runs at its structural floor without a residency profile, so the plan has one measure stage:
+    the VMM Fast measure command without `--ddo-profile`, plus `--int8-transformer`.
+    """
+    if args.int8_checkpoint is None:
+        raise ValueError("The INT8 cases require --int8-checkpoint pointing to the converted model root.")
+    base_args = argparse.Namespace(**{**vars(args), "family": "runtime", "case": "vmm-fast", "profile_file": None})
+    plan = video_runtime_plan(base_args)
+    base = plan["cases"]["vmm-fast"]
+    measure = base["stages"][-1]
+    command = measure["command"].copy()
+    position = command.index("--ddo-profile")
+    del command[position:position + 2]
+    backend = INT8_CASES[args.case]
+    command[command.index("--video-self-attention") + 1] = backend
+    root = str(Path(args.int8_checkpoint).resolve())
+    command += ["--int8-transformer", root]
+    case = {**base, "profile": None, "stages": [{**measure, "command": command}],
+            "int8_checkpoint": root, "comparison_control": "vmm-fast"}
+    if backend != "default":
+        case.update(attention_backend=backend, attention_operator=VIDEO_ATTENTION_CASES[backend][1])
+    plan["family"] = "precision"
+    plan["cases"] = {args.case: case}
+    return plan
+
+
+def video_int8_identity(root):
+    """Record the converted INT8 payload and the kernel sources without CUDA initialization."""
+    folder = Path(root) / "transformer"
+    record = json.loads((folder / "int8_quantization.json").read_text(encoding="utf-8"))
+    if (record.get("format") != "ddo_int8_w8a8_v1" or record.get("group_size") != 128
+            or record.get("convrot_groupsize") != 256 or record.get("backend") != "triton_g128"):
+        raise ValueError("Expected a group-128 ConvRot-256 INT8 conversion (kernels.int8_quant).")
+    index_path = folder / "diffusion_pytorch_model.safetensors.index.json"
+    names = sorted(set(json.loads(index_path.read_text(encoding="utf-8")).get("weight_map", {}).values()))
+    if not names or any(Path(name).name != name or not name.endswith(".safetensors") for name in names):
+        raise ValueError("Invalid INT8 shard index.")
+    paths = [folder / "config.json", index_path, folder / "int8_quantization.json", *(folder / name for name in names)]
+    return {"conversion": {key: record.get(key) for key in ("format", "group_size", "convrot_groupsize", "backend",
+                                                            "counts", "source")},
+            "files": {str(p.resolve()): digest(p) for p in paths},
+            "stats": {str(p.resolve()): [p.stat().st_size, p.stat().st_mtime_ns] for p in paths},
+            "kernel_sha256": {name: digest(ROOT / name) for name in INT8_KERNEL_SOURCES},
+            **video_triton_dependency_identity()}
+
+
 def video_fp8_identity(source):
     """Record the saved payload without conversion or CUDA initialization."""
     from importlib.metadata import version
@@ -524,7 +575,8 @@ def verify_video_vmm(plan, case, stage, report, purges):
     if (report.get("runner") != "run_dynamic_modular_vmm_distilled" or purges != expected_purges
             or report.get("dtype") != "torch.bfloat16"
             or report.get("transformer_weight_format_requested") != (
-                "torchao_fp8_weight_only" if case.get("fp8_model_path") else "bf16")
+                "torchao_fp8_weight_only" if case.get("fp8_model_path") else
+                "int8_w8a8_g128" if case.get("int8_checkpoint") else "bf16")
             or report.get("num_frames") != plan["expected_frames"]
             or controls.get("ddo_vmm_total_staging_gb") != (1.5 if native_encoder else 0.375)
             or controls.get("text_encoder_native_vmm") is not native_encoder
@@ -541,6 +593,11 @@ def verify_video_vmm(plan, case, stage, report, purges):
             raise ValueError("The Linux video native encoder or resident VAE route differs from the plan.")
     if runtime.get("fast_source_cache_source_dispatcher_enabled") != 1:
         raise ValueError("The VMM Fast transformer did not report an active source dispatcher.")
+    if case.get("int8_checkpoint"):
+        # The INT8 transformer runs at its structural floor: no residency profile is saved or applied.
+        if report.get("ddo_profile") or configuration.get("dynamic_offload_vmm_float8_weight_only"):
+            raise ValueError("The INT8 transformer must run without a VMM profile and without the FP8 route.")
+        return
     profile = report.get("ddo_profile") or {}
     calibration = stage.startswith("profile-")
     build_stages = ("floor_measured", "final") if stage == "profile-1" else ("final",)
@@ -601,6 +658,12 @@ def verify_video_stage(plan, case, stage, output, profile_dir):
                 or controls.get("fp8_feed_forward_reuse") is not False
                 or config.get("dynamic_offload_vmm_float8_weight_only") is not True):
             raise ValueError("The saved FP8 route differs from the uncompiled weight-only plan.")
+    if case.get("int8_checkpoint"):
+        quantization = report.get("int8_quantization") or {}
+        if (controls.get("int8_transformer") != case["int8_checkpoint"]
+                or controls.get("transformer_fp8_weight_only") is not False or controls.get("model_path")
+                or quantization.get("group_size") != 128 or quantization.get("backend") != "triton_g128"):
+            raise ValueError("The INT8 transformer route differs from the plan.")
     if "attention_operator" in case:
         verify_video_attention_dispatch(case, report, trace)
     purges = [event["name"] for event in report.get("events", [])
@@ -809,6 +872,10 @@ def video_case_description(name, family):
         return f"vmm / auto, transformer vmm_fast_runtime, attention {VIDEO_ATTENTION_CASES[name][0]}"
     if name == FP8_CASE:
         return "vmm / auto, transformer vmm_fast_runtime, saved FP8 weight-only transformer"
+    if name in INT8_CASES:
+        attention = INT8_CASES[name]
+        return ("vmm / auto, transformer vmm_fast_runtime, local group-128 INT8 transformer, attention "
+                + ("SDPA" if attention == "default" else attention))
     if name == OFFICIAL_LEAF_CASE:
         return "Diffusers Leaf reference (not a DDO preset)"
     backend, preset = RUNTIME_VARIANTS[name]
@@ -823,10 +890,13 @@ def video_runtime_main(suite):
     parser.add_argument("--platform", choices=("windows", "linux", "wsl"), default="windows")
     parser.add_argument("--family", choices=("runtime", "attention", "precision"), default="runtime")
     parser.add_argument("--case", choices=tuple(dict.fromkeys((*VIDEO_RUNTIME_CASES, *WSL_VIDEO_RUNTIME_CASES,
-                                                            *VIDEO_ATTENTION_CASES, FP8_CASE))))
+                                                            *VIDEO_ATTENTION_CASES, FP8_CASE, *INT8_CASES))))
     parser.add_argument("--attention-runtime", choices=("vmm-fast",))
     parser.add_argument("--reference-manifest", type=Path)
     parser.add_argument("--fp8-model-path", type=Path, help="Saved FP8 local root or Hub model ID; precision case only.")
+    parser.add_argument("--int8-checkpoint", type=Path,
+                        help="Root of a transformer converted with scripts/ltx2_video/convert_int8_transformer.py; "
+                             "INT8 precision cases only.")
     parser.add_argument("--profile-file", type=Path,
                         help="Existing final Windows VMM Fast profile or calibrated Linux linear video profile.")
     parser.add_argument("--expandable-segments", action="store_true",
@@ -849,12 +919,19 @@ def video_runtime_main(suite):
     wsl = args.platform == "wsl"
     attention = args.family == "attention"
     precision = args.family == "precision"
-    if precision and not args.fp8_model_path:
-        args.fp8_model_path = Path("elismasilva/ltx2.3_video_fp8_distilled_transformer")
-    if precision and (args.case != FP8_CASE or not args.fp8_model_path):
-        parser.error("Select --family precision --case fp8-weight-only --fp8-model-path <converted-root>.")
+    int8 = precision and args.case in INT8_CASES
+    if precision and not int8 and not args.list_cases:
+        if not args.fp8_model_path:
+            args.fp8_model_path = Path("elismasilva/ltx2.3_video_fp8_distilled_transformer")
+        if args.case != FP8_CASE:
+            parser.error("Select --family precision with --case fp8-weight-only or an INT8 case "
+                         f"({', '.join(INT8_CASES)}).")
+    if int8 and (args.int8_checkpoint is None or args.fp8_model_path):
+        parser.error("The INT8 cases need --int8-checkpoint <converted-root> and no --fp8-model-path.")
     if args.fp8_model_path and not precision:
         parser.error("--fp8-model-path requires the precision family.")
+    if args.int8_checkpoint and not int8:
+        parser.error("--int8-checkpoint requires an INT8 precision case.")
     linear_profile = args.platform == "linux" and not attention and args.case in ("one-shot-fast", "low-ram-safe")
     if args.expandable_segments and (args.platform != "linux" or attention or args.case != "low-ram-safe"):
         parser.error("--expandable-segments requires the Linux Low RAM Safe video runtime case.")
@@ -865,7 +942,7 @@ def video_runtime_main(suite):
         parser.error("--profile-file requires Windows VMM Fast or a Linux linear video runtime.")
     if not attention and (args.attention_runtime or args.reference_manifest):
         parser.error("Reference options require the attention family.")
-    available = ((FP8_CASE,) if precision else tuple(VIDEO_ATTENTION_CASES) if attention else
+    available = ((FP8_CASE, *INT8_CASES) if precision else tuple(VIDEO_ATTENTION_CASES) if attention else
                  LINUX_VIDEO_RUNTIME_CASES if args.platform == "linux" else
                  WSL_VIDEO_RUNTIME_CASES if wsl else VIDEO_RUNTIME_CASES)
     if args.case is not None and args.case not in available:
@@ -894,7 +971,8 @@ def video_runtime_main(suite):
     else:
         args.custom_blocks = args.custom_blocks or ROOT / "modular_diffusers/custom_blocks/ltx2_video"
         args.fixtures_dir = args.fixtures_dir or BENCHMARK_DIR / "inputs" / RECIPE
-        plan = video_fp8_plan(args) if precision else video_runtime_plan(args)
+        plan = (video_int8_plan(args) if int8 else video_fp8_plan(args) if precision
+                else video_runtime_plan(args))
     if args.preflight and args.execute:
         parser.error("Choose either preflight or execution.")
     if not args.execute and not args.preflight:
@@ -923,7 +1001,15 @@ def video_runtime_main(suite):
     identity.update(fixture_sha256=fixture_hashes, ffmpeg_sha256={
         name: digest(path) for name, path in tools.items()
     })
-    if precision:
+    int8_attention = INT8_CASES.get(args.case) if int8 else None
+    if int8:
+        print("Verifying INT8 shard hashes before timing; no conversion is performed.", flush=True)
+        identity["int8_payload"] = video_int8_identity(plan["cases"][args.case]["int8_checkpoint"])
+        if int8_attention in ("flash-attn2", "sol-attn") and not identity["packages"]["flash-attn"]:
+            parser.error("Install the compatible FlashAttention 2 wheel in this environment.")
+        if int8_attention == "sol-attn":
+            identity["sol_attn_dependency"] = video_sol_dependency_identity(suite)
+    elif precision:
         print("Verifying saved FP8 shard hashes before timing; no conversion is performed.", flush=True)
         identity["saved_fp8_payload"] = video_fp8_identity(plan["cases"][FP8_CASE]["fp8_model_path"])
     if args.profile_file and linear_profile:
@@ -964,11 +1050,13 @@ def video_runtime_main(suite):
     if args.preflight:
         print(json.dumps(identity, indent=2))
         return
+    sol = args.case == "sol-attn" or int8_attention == "sol-attn"
+
     def verify(*stage):
         artifacts = verify_video_stage(plan, *stage)
         if precision:
-            verify_fp8_files()
-        if args.case == "sol-attn":
+            verify_payload_files()
+        if sol:
             if video_sol_dependency_identity(suite) != identity["sol_attn_dependency"]:
                 raise ValueError("Sol-Attn source changed during the benchmark.")
             report = suite.read_json(suite.metrics_file(stage[2]))
@@ -977,16 +1065,19 @@ def video_runtime_main(suite):
                 raise ValueError("The runner imported a different Sol-Attn source.")
         return artifacts
 
-    def verify_fp8_files():
-        for name, observed in identity["saved_fp8_payload"]["stats"].items():
+    def verify_payload_files():
+        payload = identity["int8_payload" if int8 else "saved_fp8_payload"]
+        for name, observed in payload["stats"].items():
             stat = Path(name).stat()
             if [stat.st_size, stat.st_mtime_ns] != observed:
-                raise ValueError("The saved FP8 payload changed during the benchmark.")
+                raise ValueError("The saved transformer payload changed during the benchmark.")
+        if int8 and any(digest(ROOT / name) != value for name, value in payload["kernel_sha256"].items()):
+            raise ValueError("The INT8 kernel sources changed during the benchmark.")
 
     def run(command, directory, env):
         if precision:
-            verify_fp8_files()
-        if args.case == "sol-attn" and video_sol_dependency_identity(suite) != identity["sol_attn_dependency"]:
+            verify_payload_files()
+        if sol and video_sol_dependency_identity(suite) != identity["sol_attn_dependency"]:
             raise ValueError("Sol-Attn source changed before benchmark execution.")
         return run_with_live_logs(command, directory, env)
 

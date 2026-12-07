@@ -74,7 +74,8 @@ def test_ensure_hub_snapshot_downloads_only_a_missing_pinned_cache_snapshot(monk
     ("linux", "qwen-image21", "runtime", ["official-leaf", "one-shot-fast", "low-ram-safe", "vmm-fast"]),
     ("windows", "qwen-image21", "components", ["vmm-fast", "nvme-baseline"]),
     ("windows", "ltx23-image", "precision", ["sdnq-int4-leaf", "sdnq-int4-ddo"]),
-    ("windows", "ltx23-video-8s", "precision", ["sdnq-int4-leaf", "sdnq-int4-ddo", "fp8-weight-only"]),
+    ("windows", "ltx23-video-8s", "precision", ["sdnq-int4-leaf", "sdnq-int4-ddo", "fp8-weight-only",
+                                                     "int8-g128", "int8-g128-flash-attn2", "int8-g128-sol-attn"]),
     ("wsl", "ltx23-video-8s", "runtime", ["official-leaf", "wsl-compat", "vmm-fast"]),
     ("linux", "ltx23-video-8s", "attention", ["cudnn-sdpa", "flash-attn2", "sol-attn"]),
 ])

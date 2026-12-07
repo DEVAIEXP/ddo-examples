@@ -238,10 +238,10 @@ def main(suite, run):
         rows = [(name, suite.describe_case(case)) for name, case in plan["cases"].items()]
         if args.recipe == "ltx23-video-8s" and not args.case:
             if __package__:
-                from .run_benchmark import FP8_CASE, video_case_description
+                from .run_benchmark import FP8_CASE, INT8_CASES, video_case_description
             else:
-                from run_benchmark import FP8_CASE, video_case_description
-            rows.append((FP8_CASE, video_case_description(FP8_CASE, "precision")))
+                from run_benchmark import FP8_CASE, INT8_CASES, video_case_description
+            rows.extend((name, video_case_description(name, "precision")) for name in (FP8_CASE, *INT8_CASES))
         suite.print_cases(rows)
         return
     if not (args.preflight or args.execute):
