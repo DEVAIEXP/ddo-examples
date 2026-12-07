@@ -80,7 +80,7 @@ def test_failed_import_does_not_leave_partial_package(fixture_source, monkeypatc
 
 @pytest.mark.parametrize('entry', sorted((ROOT / 'scripts/ltx2_video').glob('*.py')))
 def test_every_public_video_entry_uses_shared_attention_or_shared_entry(entry):
-    if entry.name == '__init__.py':
+    if entry.name in ('__init__.py', 'convert_int8_transformer.py'):  # the converter runs no video
         return
     tree = ast.parse(entry.read_text(encoding='utf-8-sig'))
     imports = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}

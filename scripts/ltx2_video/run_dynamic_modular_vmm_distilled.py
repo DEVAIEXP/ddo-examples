@@ -49,6 +49,12 @@ def parse_args(argv=None, *, entrypoint="vmm"):
     parser.add_argument("--model-path", help="Transformer override; auxiliary weights still use --distilled-model.")
     parser.add_argument("--transformer-fp8-weight-only", action="store_true",
                         help="Saved TorchAO FP8 component; defaults to elismasilva/ltx2.3_video_fp8_distilled_transformer.")
+    parser.add_argument("--int8-transformer", type=Path, metavar="ROOT",
+                        help="Experimental: load the transformer from ROOT/transformer, converted locally with "
+                             "scripts/ltx2_video/convert_int8_transformer.py; kernels.int8_quant builds the block "
+                             "attention and feed-forward linears as group-128 INT8 layers on its Triton kernels "
+                             "(native vmm/auto only; runs at its structural floor, without a VMM profile). "
+                             "Approximate: changes the output.")
     parser.add_argument("--fp8-group-offload-control", action="store_true",
                         help="Explicit standard TorchAO/leaf group-offload control; requires linear/off and disables FP8 compute experiments.")
     parser.add_argument("--fp8-group-offload-stream", action=argparse.BooleanOptionalAction, default=True,
@@ -212,11 +218,29 @@ def parse_args(argv=None, *, entrypoint="vmm"):
                 or args.external_qk_rope_library or args.independent_qk_rope or args.compile_triton_execution
                 or args.detach_transformer_auxiliary_cpu_sources):
             parser.error("FP8 excludes regional compilation, custom execution kernels and auxiliary source detachment; use the explicit Linear candidate only.")
+    if args.int8_transformer is not None:
+        from diffusers_dynamic_offloader import resolve_dynamic_offload_backend
+        if not resolve_dynamic_offload_backend(args.ddo_backend, args.ddo_preset).requires_native_bootstrap:
+            parser.error("--int8-transformer requires native vmm/auto.")
+        if args.transformer_fp8_weight_only or args.model_path:
+            parser.error("--int8-transformer replaces the transformer; do not combine it with FP8 or --model-path.")
+        if args.compile_repeated_blocks or args.compile_triton_execution:
+            parser.error("--int8-transformer runs its own Triton kernels; regional compilation is excluded.")
+        if args.lora:
+            parser.error("--int8-transformer has no LoRA support: adapters cannot attach to INT8 linears.")
+        if not (args.int8_transformer / "transformer" / "int8_quantization.json").is_file():
+            parser.error(f"{args.int8_transformer} has no transformer/int8_quantization.json; convert it first "
+                         "(scripts/ltx2_video/convert_int8_transformer.py).")
     if args.use_audio_condition and not args.audio:
         parser.error("--use-audio-condition requires --audio pointing to an input file.")
     if args.external_qk_rope_library:
         parser.error("External benchmark kernels are not bundled with ddo-examples.")
     return args
+
+
+def requested_controls(args):
+    """The parsed controls as JSON-ready values (paths, such as --int8-transformer, as strings)."""
+    return {name: str(value) if isinstance(value, Path) else value for name, value in vars(args).items()}
 
 
 def describe_plan(args):
@@ -234,7 +258,9 @@ def describe_plan(args):
         "custom_blocks": args.custom_blocks, "custom_blocks_revision": args.custom_blocks_revision,
         "model": args.model_path or args.distilled_model,
         "auxiliary_model": args.distilled_model, "dtype": "torch.bfloat16",
-        "transformer_weight_format_requested": "torchao_fp8_weight_only" if args.transformer_fp8_weight_only else "bf16",
+        "transformer_weight_format_requested": ("torchao_fp8_weight_only" if args.transformer_fp8_weight_only else
+                                                "int8_w8a8_g128" if args.int8_transformer is not None else "bf16"),
+        "int8_transformer": str(args.int8_transformer) if args.int8_transformer is not None else None,
         "compile_fp8_linears_requested": args.compile_fp8_linears,
         "fp8_group_offload_control_requested": args.fp8_group_offload_control,
         "fp8_group_offload_stream_requested": args.fp8_group_offload_stream if args.fp8_group_offload_control else None,
@@ -287,6 +313,10 @@ def denoise_execution_mode(args):
 
 def build_transformer_config(args, config):
     """Keep dense defaults; opt into native composite ownership explicitly."""
+    if args.int8_transformer is not None:
+        # Preserve the INT8 payload/backend forward and use its own native floor, as for MiniMax-H3.
+        return replace(config, vmm_native_transport=True, vmm_module_pattern=".*", vmm_float8_weight_only=False,
+                       profile_name=None, build_profile=False)
     if not args.transformer_fp8_weight_only or args.fp8_group_offload_control:
         return config
     return replace(config, vmm_float8_weight_only=True,
@@ -294,12 +324,23 @@ def build_transformer_config(args, config):
                    profile_name=None, build_profile=False)
 
 
-def load_transformer_for_phase(args, model_loader, dtype, config, enabled):
+def load_transformer_for_phase(args, model_loader, dtype, config, enabled, metrics=None):
     """Use the standard Diffusers quantized loader for the explicit group control."""
     from diffusers_dynamic_offloader import DynamicOffloadLoadResult, from_pretrained_with_dynamic_offload
     loading = dict(subfolder="transformer", torch_dtype=dtype, low_cpu_mem_usage=True,
                    local_files_only=args.local_files_only)
     checkpoint = args.model_path or args.distilled_model
+    if args.int8_transformer is not None:
+        # Same parameter names, INT8 block linears with float32 scales, mapped by DDO like any other tensor. The
+        # local transformer class is unchanged: kernels.int8_quant builds the listed linears as INT8 layers
+        # before the weights load.
+        from kernels.int8_quant import int8_model_class, read_conversion
+        record = read_conversion(args.int8_transformer / "transformer")
+        model_loader = int8_model_class(model_loader, record["targets"])
+        checkpoint = str(args.int8_transformer)
+        loading["local_files_only"] = True
+        if metrics is not None:
+            metrics["int8_quantization"] = record
     if args.fp8_group_offload_control:
         module = model_loader.from_pretrained(checkpoint, **loading)
         validate_fp8_group_control_weights(module)
@@ -472,7 +513,7 @@ def run(args):
                            enabled=True, plan=False, requested_preset=route.requested_preset,
                            effective_preset=route.effective_preset,
                            requested_pin_cpu_memory=False, effective_pin_cpu_memory=False)
-    metrics = {**describe_plan(args), "events": [], "steps": [], "requested_controls": vars(args).copy()}
+    metrics = {**describe_plan(args), "events": [], "steps": [], "requested_controls": requested_controls(args)}
     tracker = RunTracker(device, metrics, show_metrics=args.show_metrics, memory_monitor=args.memory_monitor)
     metrics.setdefault("attention_environment", {})["nvidia_driver_versions"] = metrics.get("nvidia_driver_versions")
     output_dir = Path(args.output_dir)
@@ -530,7 +571,8 @@ def run(args):
 
     def attach(module, name, group=False, config=None):
         component_config = {"config": config} if config is not None else {}
-        if name == "transformer" and args.ddo_profile and not group:
+        # The INT8 transformer runs at its structural floor, without a residency profile.
+        if name == "transformer" and args.ddo_profile and not group and args.int8_transformer is None:
             component_config.update(profile_name=args.ddo_profile, build_profile=args.build_ddo_profile)
         result = enable_offload(module, settings=settings, component=name,
                                 route="diffusers_group_offload" if group else (
@@ -615,7 +657,8 @@ def run(args):
         start = tracker.step_start("load_and_prepare_transformer")
         inspect("before_transformer_load")
         transformer_config = build_transformer_config(args, settings.config)
-        loaded = load_transformer_for_phase(args, transformer_loader, dtype, transformer_config, settings.enabled)
+        loaded = load_transformer_for_phase(args, transformer_loader, dtype, transformer_config, settings.enabled,
+                                            metrics)
         transformer = loaded.module
         load_ltx_lora(transformer, args, metrics, tracker.record_event)
         report(loaded.metrics_snapshot(), "transformer_load")
@@ -729,7 +772,8 @@ def run(args):
                     "Opaque norm counts are installed boundaries, not invocation counts; "
                     "attention with RoPE executes the explicitly selected fused Q/K normalization instead.")
         result = attach(transformer, "transformer", group=args.fp8_group_offload_control,
-                        config=transformer_config if args.transformer_fp8_weight_only and not args.fp8_group_offload_control else None)
+                        config=transformer_config if (args.transformer_fp8_weight_only and not args.fp8_group_offload_control
+                                                      or args.int8_transformer is not None) else None)
         with result.cleanup_on_error(), video_self_attention(
             transformer, args.video_self_attention, metrics,
             fused_rotary=args.fused_rotary_pair, trace_operators=args.trace_attention_operators,
@@ -760,7 +804,7 @@ def run(args):
                 with result.profile_run() as profile_report:
                     invoke_stage(current_pipe, payload, device, retain={"latents", "audio_latents"},
                                  execution_mode=denoise_execution_mode(args), execution_report=denoise_context_report)
-                if args.ddo_profile:
+                if args.ddo_profile and args.int8_transformer is None:
                     metrics["ddo_profile"] = profile_report
             torch.cuda.synchronize(device)
             if args.compile_repeated_blocks:

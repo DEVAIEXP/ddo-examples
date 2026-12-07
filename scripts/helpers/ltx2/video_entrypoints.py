@@ -9,7 +9,7 @@ DIAGNOSTICS = {
     "detach_transformer_auxiliary_cpu_sources", "fused_rms_modulation", "fused_rotary_pair",
 }
 NATIVE = DIAGNOSTICS | {
-    "transformer_fp8_weight_only", "text_encoder_native_vmm",
+    "transformer_fp8_weight_only", "int8_transformer", "text_encoder_native_vmm",
     "text_encoder_vmm_resident_weight_budget_gb", "feed_forward_chunk_size",
     "normalization_chunk_size", "phase_modulation", "compact_timesteps",
     "inplace_residuals", "fused_rms_modulation", "fused_rotary_pair",

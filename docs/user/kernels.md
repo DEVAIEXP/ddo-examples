@@ -27,13 +27,15 @@ and the [measured results](../benchmarks/ltx23-video.md) for the selected GPU
 validation and quality scope. Shared loading does not establish acceptance
 for every runner, shape or GPU.
 
-## INT8 linears for MiniMax-H3
+## INT8 linears for MiniMax-H3 and LTX video
 
 `kernels/int8_quant` holds the experimental INT8 transformer linears: a
 group-256 Hadamard rotation with one scale per 128 input columns, computed by
 Triton kernels written for this repository. They are used only when the
-MiniMax-H3 runner gets `--int8-transformer`; install the `kernels` extra and
-see the [MiniMax-H3 guide](minimax-h3.md#int8-transformer-experimental).
+MiniMax-H3 runner or the LTX video native VMM runner gets
+`--int8-transformer`; install the `kernels` extra and see the
+[MiniMax-H3 guide](minimax-h3.md#int8-transformer-experimental) or the
+[LTX video parameters](ltx2-video-parameters.md#native-capacity-and-components).
 
 ## Sol-Attn origin and licenses
 
