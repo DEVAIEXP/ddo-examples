@@ -87,12 +87,21 @@ native transport with a 24.625 GiB retained source cache, non-streamed Leaf
 video VAE like the control. The MP4 is identical byte for byte to the Leaf
 control.
 
-Forwards took 121.22-387.51 s: about 121-141 s for the first three, then up to
-387.51 s and back to about 145 s at the end. The transformer weight residency
-stayed constant at 1.11 GB with no eviction, fault failure or execution-plan
-mismatch. The recorded peak usage of 8.48 GB exceeded the 7.53 GB device budget
-Windows granted the process, so the variation comes from the activation working
-set, not from DDO.
+This row was measured with the
+[local budget ceiling](../user/runner-controls.md#local-budget-ceiling), on by
+default on Windows with a 256 MiB reserve. Forwards took 117.01-117.99 s and the
+GPU peaked at 7.76 GiB. The transformer report records 9433 refusals of pool
+growth above the WDDM budget, 589 arena pages released under pressure, a
+constant weight residency of 1.05 GB, and no fault failure or execution-plan
+mismatch.
+
+The other Windows 1280×704 `vmm_fast` rows were measured before the ceiling
+existed. The ceiling acts only when the process would exceed the WDDM budget,
+and none of them did: their highest process usage was 7.09 GB, with
+SageAttention, against a budget of about 7.5 GB. The exact recipe, measured
+again with the ceiling, wrote the same MP4 in 2213.58 s instead of 2231.94 s,
+with no refusal. The official Leaf control and the saved SDNQ transformer do
+not run on the native VMM pool, so the ceiling does not apply to them.
 
 <a id="hires-1280-exact-recipe"></a>
 

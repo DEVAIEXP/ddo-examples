@@ -50,31 +50,32 @@ encoder and transformer. Both write the same MP4 file, byte for byte.
 | Case | Transformer runtime | Text encoder route | VAE route | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | --- | --- | --- | ---: | ---: | ---: |
 | [Official Diffusers Leaf, unmodified blocks](minimax-h3-details.md#hires-1280-official-leaf) | official leaf hooks | Leaf | Leaf | 5004.75 | 8.00 | 57.01 |
-| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | vmm_fast_runtime | Native VMM | Leaf | 4623.35&nbsp;🟢&nbsp;↓ | 8.00 | 27.54&nbsp;🟢&nbsp;↓ |
+| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | vmm_fast_runtime | Native VMM | Leaf | 2658.55&nbsp;🟢&nbsp;↓ | 7.76&nbsp;🟢&nbsp;↓ | 26.87&nbsp;🟢&nbsp;↓ |
 
 #### Denoising
 
 | Case | Latency (s) | Average (s/forward) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: | ---: |
 | [Official Diffusers Leaf, unmodified blocks](minimax-h3-details.md#hires-1280-official-leaf) | 4528.90 | 238.36 | 8.00 | 55.00 |
-| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 4185.16&nbsp;🟢&nbsp;↓ | 220.27&nbsp;🟢&nbsp;↓ | 8.00 | 27.54&nbsp;🟢&nbsp;↓ |
+| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 2229.77&nbsp;🟢&nbsp;↓ | 117.36&nbsp;🟢&nbsp;↓ | 7.76&nbsp;🟢&nbsp;↓ | 26.86&nbsp;🟢&nbsp;↓ |
 
 #### VAE decode
 
 | Case | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
 | [Official Diffusers Leaf, unmodified blocks](minimax-h3-details.md#hires-1280-official-leaf) | 410.66 | 5.79 | 15.10 |
-| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 388.99&nbsp;🟢&nbsp;↓ | 5.09&nbsp;🟢&nbsp;↓ | 15.83&nbsp;🔴&nbsp;↑ |
+| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 382.76&nbsp;🟢&nbsp;↓ | 5.30&nbsp;🟢&nbsp;↓ | 15.63&nbsp;🔴&nbsp;↑ |
 
-Without model options, neither runtime fits this workload in the 8 GiB card.
-Each transformer block computes its feed-forward over all of the about 33,400
-sequence rows at once, and the GPU filled up to 8.00 GiB in both runs, above the
-device budget Windows grants the process (7.53 GB recorded by DDO). Forwards
-were irregular: 192.62-351.28 s with Leaf and 121.22-387.51 s with `vmm_fast`,
-while the DDO weight residency and transfer counters stayed constant. DDO took
-7.6% less time and half the process RSS: Leaf reads the transformer through
-memory-mapped files, so the operating-system page cache counts in its RSS.
-Text encoding took 11.18 s instead of 43.34 s.
+Without model options, each transformer block computes its feed-forward over
+all of the about 33,400 sequence rows at once. With Leaf the GPU filled up to
+8.00 GiB, above the device budget Windows grants the process (about 7.5 GB), and
+forwards were irregular at 192.62-351.28 s. `vmm_fast` keeps its new GPU memory
+below that budget with the
+[local budget ceiling](../user/runner-controls.md#local-budget-ceiling), on by
+default on Windows: it peaked at 7.76 GiB and its forwards stayed at
+117.01-117.99 s. DDO took 46.9% less time and less than half the process RSS:
+Leaf reads the transformer through memory-mapped files, so the operating-system
+page cache counts in its RSS. Text encoding took 10.70 s instead of 43.34 s.
 
 ### Runtimes without a MiniMax-H3 row
 
@@ -116,27 +117,27 @@ runs on top of it:
 
 | Case | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 4623.35 | 8.00 | 27.54 |
-| [Exact recipe](minimax-h3-details.md#hires-1280-exact-recipe) | 2231.94&nbsp;🟢&nbsp;↓ | 6.93&nbsp;🟢&nbsp;↓ | 26.91&nbsp;🟢&nbsp;↓ |
+| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 2658.55 | 7.76 | 26.87 |
+| [Exact recipe](minimax-h3-details.md#hires-1280-exact-recipe) | 2231.94&nbsp;🟢&nbsp;↓ | 6.93&nbsp;🟢&nbsp;↓ | 26.91&nbsp;🔴&nbsp;↑ |
 | [Exact recipe + INT8 transformer](minimax-h3-details.md#hires-1280-int8) | 1889.37&nbsp;🟢&nbsp;↓ | 6.95&nbsp;🟢&nbsp;↓ | 26.86&nbsp;🟢&nbsp;↓ |
-| [Fast recipe](minimax-h3-details.md#hires-1280-fast-recipe) | 1550.76&nbsp;🟢&nbsp;↓ | 6.93&nbsp;🟢&nbsp;↓ | 26.92&nbsp;🟢&nbsp;↓ |
+| [Fast recipe](minimax-h3-details.md#hires-1280-fast-recipe) | 1550.76&nbsp;🟢&nbsp;↓ | 6.93&nbsp;🟢&nbsp;↓ | 26.92&nbsp;🔴&nbsp;↑ |
 | [Fast recipe + INT8 transformer](minimax-h3-details.md#hires-1280-int8-fast) | 1249.68&nbsp;🟢&nbsp;↓ | 7.08&nbsp;🟢&nbsp;↓ | 26.86&nbsp;🟢&nbsp;↓ |
 
 #### Denoising
 
 | Case | Latency (s) | Average (s/forward) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: | ---: |
-| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 4185.16 | 220.27 | 8.00 | 27.54 |
-| [Exact recipe](minimax-h3-details.md#hires-1280-exact-recipe) | 2114.09&nbsp;🟢&nbsp;↓ | 111.27&nbsp;🟢&nbsp;↓ | 6.43&nbsp;🟢&nbsp;↓ | 26.89&nbsp;🟢&nbsp;↓ |
+| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 2229.77 | 117.36 | 7.76 | 26.86 |
+| [Exact recipe](minimax-h3-details.md#hires-1280-exact-recipe) | 2114.09&nbsp;🟢&nbsp;↓ | 111.27&nbsp;🟢&nbsp;↓ | 6.43&nbsp;🟢&nbsp;↓ | 26.89&nbsp;🔴&nbsp;↑ |
 | [Exact recipe + INT8 transformer](minimax-h3-details.md#hires-1280-int8) | 1770.78&nbsp;🟢&nbsp;↓ | 93.20&nbsp;🟢&nbsp;↓ | 6.58&nbsp;🟢&nbsp;↓ | 22.53&nbsp;🟢&nbsp;↓ |
-| [Fast recipe](minimax-h3-details.md#hires-1280-fast-recipe) | 1429.82&nbsp;🟢&nbsp;↓ | 75.25&nbsp;🟢&nbsp;↓ | 6.86&nbsp;🟢&nbsp;↓ | 26.91&nbsp;🟢&nbsp;↓ |
+| [Fast recipe](minimax-h3-details.md#hires-1280-fast-recipe) | 1429.82&nbsp;🟢&nbsp;↓ | 75.25&nbsp;🟢&nbsp;↓ | 6.86&nbsp;🟢&nbsp;↓ | 26.91&nbsp;🔴&nbsp;↑ |
 | [Fast recipe + INT8 transformer](minimax-h3-details.md#hires-1280-int8-fast) | 1131.42&nbsp;🟢&nbsp;↓ | 59.55&nbsp;🟢&nbsp;↓ | 7.08&nbsp;🟢&nbsp;↓ | 22.54&nbsp;🟢&nbsp;↓ |
 
 #### VAE decode
 
 | Case | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 388.99 | 5.09 | 15.83 |
+| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 382.76 | 5.30 | 15.63 |
 | [Exact recipe](minimax-h3-details.md#hires-1280-exact-recipe) | 81.56&nbsp;🟢&nbsp;↓ | 6.93&nbsp;🔴&nbsp;↑ | 9.16&nbsp;🟢&nbsp;↓ |
 | [Exact recipe + INT8 transformer](minimax-h3-details.md#hires-1280-int8) | 82.59&nbsp;🟢&nbsp;↓ | 6.94&nbsp;🔴&nbsp;↑ | 9.61&nbsp;🟢&nbsp;↓ |
 | [Fast recipe](minimax-h3-details.md#hires-1280-fast-recipe) | 81.57&nbsp;🟢&nbsp;↓ | 6.93&nbsp;🔴&nbsp;↑ | 9.20&nbsp;🟢&nbsp;↓ |
@@ -197,10 +198,10 @@ transformer, fast recipe, fast recipe + INT8 transformer.
 
 ### What each feature contributed
 
-- **Exact recipe:** 2231.94 s against 4623.35 s for `vmm_fast` alone (-51.7%)
+- **Exact recipe:** 2231.94 s against 2658.55 s for `vmm_fast` alone (-16.0%)
   and 5004.75 s for Leaf (-55.4%). The chunked feed-forward keeps the denoise
-  at 6.43 GiB, so forwards stay steady at 110.83-112.14 s; the resident VAE
-  decoder shortens decoding from 388.99 s to 81.56 s.
+  at 6.43 GiB, with forwards of 110.83-112.14 s instead of 117.01-117.99 s; the
+  resident VAE decoder shortens decoding from 382.76 s to 81.56 s.
 - **INT8 transformer:** 93.20 s per forward instead of 111.27 s (-16.2%); the
   full run took 15.3% less time than the exact recipe. RSS is lower during
   denoising (22.53 GiB) because the INT8 weights are half the size.
@@ -730,7 +731,7 @@ builds of DDO `0.1.0rc6`; see the [measurement details](minimax-h3-details.md#li
 | Case | Windows (s/forward) | Linux (s/forward) | Linux vs Windows |
 | --- | ---: | ---: | ---: |
 | Official Diffusers Leaf, unmodified blocks | 238.36 | 101.31 | -57.5% |
-| `vmm_fast`, unmodified blocks | 220.27 | 87.55 | -60.3% |
+| `vmm_fast`, unmodified blocks | 117.36 | 87.55 | -25.4% |
 | Exact recipe | 111.27 | 86.48 | -22.3% |
 | Exact recipe + INT8 transformer | 93.20 | 68.26 | -26.8% |
 | Fast recipe | 75.25 | 74.78 | -0.6% |
@@ -745,11 +746,14 @@ builds of DDO `0.1.0rc6`; see the [measurement details](minimax-h3-details.md#li
 
 Two groups differ:
 
-- **Unmodified blocks.** On Windows these runs exceeded the GPU memory budget
-  Windows grants the process (7.53 GB) and forwards became slow and irregular;
-  on Linux the same runs fit the card and forwards stayed steady.
-- **Rows with the default PyTorch attention** (exact recipe, SDNQ with exact
-  options, `ref2va`) took 22-30% less time per forward on Linux, while every
+- **Official Leaf.** On Windows this run exceeded the GPU memory budget
+  Windows grants the process (about 7.5 GB) and forwards became slow and
+  irregular; on Linux the same run fit the card and forwards stayed steady.
+  `vmm_fast` with unmodified blocks stays below that budget on Windows through
+  the local budget ceiling, so it falls in the next group.
+- **Rows with the default PyTorch attention** (`vmm_fast` with unmodified
+  blocks, exact recipe, SDNQ with exact options, `ref2va`) took 22-30% less
+  time per forward on Linux, while every
   row with FlashAttention 2, SageAttention or Sol-Attn stayed within 0.5-3.5%.
   On Linux the default attention ran about as fast as FlashAttention 2. The
   cause of the Windows difference was not isolated.
@@ -763,8 +767,10 @@ On the tested Windows host with an 8 GiB GPU and 64 GiB RAM:
   [exact recipe](../user/minimax-h3.md#exact-recipe) took 44.6% of the Leaf
   control's time at 1280×704 with less than half its process RSS.
 - At 1280×704 and above, keep `--feed-forward-chunk-size 4096
-  --normalization-chunk-size 4096`. Without them both runtimes filled the GPU
-  and forwards became slow and irregular.
+  --normalization-chunk-size 4096`. Without them Leaf filled the GPU and its
+  forwards became slow and irregular, and `vmm_fast` needed the local budget
+  ceiling to stay inside the card, at a 7.76 GiB peak and about 117 s per
+  forward instead of 111 s.
 - When an approximate result is acceptable, the
   [fast recipe](../user/minimax-h3.md#fast-recipe) saved 30.1-31.7% at high
   resolution, with content-level differences only, in the five prompt and size

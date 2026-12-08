@@ -35,7 +35,7 @@ The runtime comparison, the model-feature rows, the SDNQ comparison row and the 
 | Case | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
 | [Official Diffusers Leaf, unmodified blocks](minimax-h3-details.md#hires-1280-official-leaf) | 46.83 | 2.63 | 57.01 |
-| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 26.42 | 4.52 | 26.86 |
+| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 25.48 | 4.52 | 26.86 |
 | [Exact recipe](minimax-h3-details.md#hires-1280-exact-recipe) | 20.69 | 4.46 | 26.86 |
 | [Exact recipe + INT8 transformer](minimax-h3-details.md#hires-1280-int8) | 21.47 | 4.47 | 26.86 |
 | [Fast recipe](minimax-h3-details.md#hires-1280-fast-recipe) | 20.97 | 4.47 | 26.86 |
@@ -51,7 +51,7 @@ The runtime comparison, the model-feature rows, the SDNQ comparison row and the 
 | Case | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
 | [Official Diffusers Leaf, unmodified blocks](minimax-h3-details.md#hires-1280-official-leaf) | 43.34 | 2.63 | 57.01 |
-| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 11.18 | 4.50 | 26.86 |
+| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 10.70 | 4.50 | 26.86 |
 | [Exact recipe](minimax-h3-details.md#hires-1280-exact-recipe) | 9.38 | 4.46 | 26.85 |
 | [Exact recipe + INT8 transformer](minimax-h3-details.md#hires-1280-int8) | 9.76 | 4.47 | 26.86 |
 | [Fast recipe](minimax-h3-details.md#hires-1280-fast-recipe) | 9.69 | 4.47 | 26.85 |
@@ -83,7 +83,7 @@ The runtime comparison, the model-feature rows, the SDNQ comparison row and the 
 | Case | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
 | [Official Diffusers Leaf, unmodified blocks](minimax-h3-details.md#hires-1280-official-leaf) | 8.94 | 8.00 | 52.18 |
-| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 13.92 | 8.00 | 27.18 |
+| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 11.38 | 6.12 | 26.87 |
 | [Exact recipe](minimax-h3-details.md#hires-1280-exact-recipe) | 7.24 | 6.38 | 26.91 |
 | [Exact recipe + INT8 transformer](minimax-h3-details.md#hires-1280-int8) | 3.88 | 6.53 | 22.54 |
 | [Fast recipe](minimax-h3-details.md#hires-1280-fast-recipe) | 7.50 | 6.38 | 26.92 |
@@ -99,7 +99,7 @@ The runtime comparison, the model-feature rows, the SDNQ comparison row and the 
 | Case | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
 | [Official Diffusers Leaf, unmodified blocks](minimax-h3-details.md#hires-1280-official-leaf) | 5.95 | 5.79 | 14.56 |
-| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 5.71 | 5.07 | 15.36 |
+| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 6.01 | 5.17 | 15.16 |
 | [Exact recipe](minimax-h3-details.md#hires-1280-exact-recipe) | 6.82 | 6.93 | 15.16 |
 | [Exact recipe + INT8 transformer](minimax-h3-details.md#hires-1280-int8) | 6.74 | 6.95 | 15.16 |
 | [Fast recipe](minimax-h3-details.md#hires-1280-fast-recipe) | 7.02 | 6.93 | 15.17 |
@@ -115,7 +115,7 @@ The runtime comparison, the model-feature rows, the SDNQ comparison row and the 
 | Case | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
 | [Official Diffusers Leaf, unmodified blocks](minimax-h3-details.md#hires-1280-official-leaf) | 1.40 | 2.13 | 6.20 |
-| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 1.32 | 5.06 | 6.83 |
+| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 1.28 | 5.18 | 6.45 |
 | [Exact recipe](minimax-h3-details.md#hires-1280-exact-recipe) | 1.34 | 5.60 | 3.95 |
 | [Exact recipe + INT8 transformer](minimax-h3-details.md#hires-1280-int8) | 1.34 | 5.11 | 3.97 |
 | [Fast recipe](minimax-h3-details.md#hires-1280-fast-recipe) | 1.37 | 5.60 | 3.97 |
@@ -131,7 +131,7 @@ The runtime comparison, the model-feature rows, the SDNQ comparison row and the 
 | Case | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
 | [Official Diffusers Leaf, unmodified blocks](minimax-h3-details.md#hires-1280-official-leaf) | 1.28 | 1.12 | 6.63 |
-| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 1.22 | 5.06 | 7.24 |
+| [`vmm_fast`, unmodified blocks](minimax-h3-details.md#hires-1280-vmm-fast-unmodified) | 1.17 | 5.08 | 6.85 |
 | [Exact recipe](minimax-h3-details.md#hires-1280-exact-recipe) | 1.17 | 5.07 | 4.38 |
 | [Exact recipe + INT8 transformer](minimax-h3-details.md#hires-1280-int8) | 1.24 | 5.08 | 4.39 |
 | [Fast recipe](minimax-h3-details.md#hires-1280-fast-recipe) | 1.20 | 5.07 | 4.39 |
