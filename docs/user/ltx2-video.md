@@ -20,7 +20,7 @@ Use `--local-files-only` only for offline runs with all required files cached.
 | --- | --- |
 | `run_dynamic_minimal.py` | Complete staged BF16 example with native VMM transformer |
 | `run_dynamic_modular_distilled.py` | Linear DDO and compatibility presets |
-| `run_dynamic_modular_vmm_distilled.py` | Native VMM, protected NVMe or saved FP8 |
+| `run_dynamic_modular_vmm_distilled.py` | Native VMM, protected NVMe, experimental INT8 or saved FP8 |
 | `run_dynamic_modular_sdnq_distilled.py` | Saved SDNQ INT4/INT8 transformer |
 | `run_dynamic_modular_diagnostics_distilled.py` | Advanced compute and tracing experiments |
 
@@ -219,6 +219,65 @@ For the Leaf transformer control, replace the preset with
 See the [benchmark recipe](../benchmarks/reproduction.md#ltx-video-saved-sdnq-int4-pair).
 This video comparison remains under investigation; the recipe is not a
 recommendation for faster generation than BF16.
+
+### INT8 transformer (experimental)
+
+The attention and feed-forward linears of every transformer block can compute
+in INT8 instead of BF16: 1344 linears across the 48 blocks. On the Windows
+8-second workload this took 15.9% to 22.1% less time overall, depending on the
+self-attention method, and lowered peak process RSS by about 5.9 GiB. The
+output differs from BF16 (PSNR Y 33 to 36 dB against BF16 with the same
+attention); review it before you rely on it. See the
+[INT8 measurements](../benchmarks/ltx23-video.md#windows-int8). Gates,
+modulation, the input and output projections, the text encoder and the VAEs
+stay BF16.
+
+The INT8 kernels are Triton kernels of this repository: install the `kernels`
+extra (see [installation](setup.md#choose-optional-features)). They were
+validated only on an RTX 3060 Ti; GPUs without BF16 support are not supported.
+The first run on a machine also selects the matrix-multiplication tiling for
+each weight shape, which makes that run noticeably slower, and caches it on
+disk for later runs.
+
+The converted transformer is published at
+[`elismasilva/ltx2.3_int8_convrot256_g128`](https://huggingface.co/elismasilva/ltx2.3_int8_convrot256_g128)
+(about 19 GiB), under the LTX-2 Community License Agreement of the original
+model. `--int8-transformer` without a value uses this repository; the runner
+downloads it to the standard Hugging Face cache before measured execution.
+Add the flag to the native VMM generation command above and omit
+`--ddo-profile`: the INT8 transformer runs at its structural floor without a
+capacity profile, so no calibration is needed.
+
+```powershell
+python -B scripts/ltx2_video/run_dynamic_modular_vmm_distilled.py `
+  --ddo-backend vmm --ddo-preset auto `
+  --no-ddo-vmm-execution-backing-reclaim `
+  --ddo-vmm-total-staging-gb 1.5 --ddo-vmm-source-cache-gb 24.625 --ddo-vmm-source-registered-gb 24.625 `
+  --text-encoder-native-vmm --text-encoder-vmm-resident-weight-budget-gb 4 --purge-before-transformer `
+  --int8-transformer `
+  --custom-blocks modular_diffusers/custom_blocks/ltx2_video `
+  --image benchmarks/inputs/ltx23-video-5s/man_guitar.png --audio benchmarks/inputs/ltx23-video-5s/diff_vocal_song.mp3 `
+  --use-audio-condition --prompt 'the man plays the guitar and sings on an old western town' `
+  --width 1280 --height 704 --seconds 8 --frame-rate 24 --steps 8 --seed 43 `
+  --video-self-attention sol-attn --feed-forward-chunk-size 0 --normalization-chunk-size 0 --no-reuse-rotary-embeddings `
+  --decode-device cuda:0 --stream-video-decode --video-decoder exact-streaming `
+  --memory-monitor rss --save-metrics --output-dir outputs/ltx23-video/int8-sol
+```
+
+This combination with [Sol-Attn](kernels.md#sol-attn-for-ltx-video) was the
+fastest measured; use `--video-self-attention flash-attn2` for exact attention
+or `default` for SDPA. INT8 cannot be combined with FP8, `--model-path`, LoRA
+or regional compilation.
+
+To convert the transformer yourself, for example from another revision, run
+the converter once and pass the output folder to `--int8-transformer`. It reads
+the original checkpoint, quantizes the block linears with a group-256 Hadamard
+rotation and one scale per 128 input columns, and writes `<output>/transformer`:
+
+```powershell
+python -B scripts/ltx2_video/convert_int8_transformer.py `
+  --output D:/models/LTX-2.3-Distilled-1.1-int8-g128
+```
 
 ### FP8 weight-only
 

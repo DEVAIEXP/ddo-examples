@@ -19,8 +19,8 @@ See the [benchmark gallery](gallery.md) for one validated output per model.
 for runtime labels, denoise/decode scope, tracked totals and GPU/RAM peaks.
 
 For Windows and native Linux measurements that add one model optimization per
-case, see [cumulative model features](model-features.md). This family has separate
-controls and does not replace the runtime comparisons below. Qwen Linux VAE
+case, see [cumulative model features](model-features.md). This family does not
+replace the runtime comparisons below; each series names its own control. Qwen Linux VAE
 features reduced decode peak from 7.66 GiB to 2.77 GiB with bands 256 and no
 direct padding, preserving the exact PNG. The Windows nine-case series is also
 complete: the same branch reduced decode peak from 8.00 GiB to 3.20 GiB.
@@ -69,15 +69,20 @@ disabled. See the [8-second measurements and route details](ltx23-video.md#windo
 
 | Preset | Denoise (s) | Average (s/step) | Video VAE decode (s) | Full run latency (s) | Full run peak GPU (absolute, GiB) | Full run peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 363.33 | 45.42 | 19.12 | 421.12 | 8.00 | 41.34 |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 335.02&nbsp;🟢&nbsp;↓ | 41.88&nbsp;🟢&nbsp;↓ | 19.23&nbsp;🔴&nbsp;↑ | 403.49&nbsp;🟢&nbsp;↓ | 8.00 | 50.35&nbsp;🔴&nbsp;↑ |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 419.30&nbsp;🔴&nbsp;↑ | 52.41&nbsp;🔴&nbsp;↑ | 18.87&nbsp;🟢&nbsp;↓ | 482.05&nbsp;🔴&nbsp;↑ | 8.00 | 42.36&nbsp;🔴&nbsp;↑ |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 321.35&nbsp;🟢&nbsp;↓ | 40.17&nbsp;🟢&nbsp;↓ | 18.79&nbsp;🟢&nbsp;↓ | 384.23&nbsp;🟢&nbsp;↓ | 8.00 | 33.08&nbsp;🟢&nbsp;↓ |
+| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 364.72 | 45.59 | 18.95 | 419.42 | 8.00 | 41.31 |
+| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 337.33&nbsp;🟢&nbsp;↓ | 42.17&nbsp;🟢&nbsp;↓ | 19.10&nbsp;🔴&nbsp;↑ | 404.31&nbsp;🟢&nbsp;↓ | 8.00 | 50.27&nbsp;🔴&nbsp;↑ |
+| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 401.50&nbsp;🔴&nbsp;↑ | 50.19&nbsp;🔴&nbsp;↑ | 18.83&nbsp;🟢&nbsp;↓ | 460.31&nbsp;🔴&nbsp;↑ | 8.00 | 42.32&nbsp;🔴&nbsp;↑ |
+| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 327.42&nbsp;🟢&nbsp;↓ | 40.93&nbsp;🟢&nbsp;↓ | 18.43&nbsp;🟢&nbsp;↓ | 388.46&nbsp;🟢&nbsp;↓ | 7.76&nbsp;🟢&nbsp;↓ | 33.01&nbsp;🟢&nbsp;↓ |
 
-On VMM Fast, Sol-Attn took 211.65 s to denoise versus 321.35 s for its matched
-SDPA control, with user-accepted visual quality. Earlier cuDNN and FlashAttention 2
-measurements took 273.46 s and 274.68 s, with different code/environment identities. See the
-[Windows video attention results](ltx23-video.md#windows-video-attention).
+All four rows use DDO and allocator 0.1.0rc6; `vmm_fast` also applies the WDDM
+local budget ceiling, and all four MP4s are byte-identical. On VMM Fast, cuDNN
+SDPA, FlashAttention 2 and Sol-Attn took 281.34 s, 276.55 s and 220.34 s to
+denoise versus 327.42 s for their SDPA control, with user-accepted Sol visual
+quality. The cumulative model features, through frame modulation, lowered
+denoising to 297.98 s with the same output. The experimental INT8
+transformer lowered the tracked total to 326.75 s with SDPA and 219.38 s with
+Sol. See the [Windows video attention results](ltx23-video.md#windows-video-attention)
+and [INT8 results](ltx23-video.md#windows-int8).
 
 ### LTX image — 1280×704, 8 steps
 
@@ -154,7 +159,7 @@ SDPA, and produced different RGB pixels.
 ### MiniMax-H3 video and audio — 1280×704, 124 frames, 20 grid points
 
 Speech close-up prompt, seed 2236370900, Diffusers 0.43.0 and DDO/allocator
-`0.1.0rc6` development candidates. The 33 B transformer and the 33 B text
+`0.1.0rc6`. The 33 B transformer and the 33 B text
 encoder are streamed in every row. The first two rows use unmodified custom
 blocks and write the same MP4 file; the later rows add model options on DDO.
 
@@ -203,9 +208,9 @@ details describe its workload, component routes and comparison limits.
 | LTX video / one-shot speed | VMM Fast had the shortest tracked total in the Windows, native Linux and WSL 8-second runtime sets. On Linux, VMM Fast took 325.78 s, Leaf 342.97 s, One Shot Fast 352.56 s and Low RAM Safe 344.17 s. VMM Fast also had the lowest peak RSS at 33.07 GiB. The three refreshed Leaf/linear MP4s were byte-identical. | [LTX video](ltx23-video.md) |
 | Qwen / runtime choice | On the Windows 1024-square recipe, `vmm_fast` with a native encoder and native VAE had the shortest tracked total and lowest peak process RSS. | [Qwen](qwen-image-21.md) |
 | MiniMax-H3 / 33 B video on 8 GiB | On Windows at 1280×704, `vmm_fast` with unmodified blocks took 4623.35 s versus 5004.75 s for official Leaf with the same MP4. With the exact custom-block optimizations it took 2231.94 s; the denoise is compute-bound at about 111 s per forward. The approximate fast recipe took 1550.76 s, and 979.11 s with the experimental INT8 transformer and SageAttention. On native Linux, where the unmodified blocks fit the card, `vmm_fast` took 2140.30 s versus 2488.02 s for Leaf with the same MP4, the exact recipe 1748.64 s and the fast recipe with INT8 and SageAttention 932.62 s. | [MiniMax-H3](minimax-h3.md) |
-| Lower process RAM for Windows video | `vmm_fast` has the lowest peak process RSS in the 8-second runtime comparison at 33.08 GiB. | [Video Windows](ltx23-video.md#windows-bf16-8-second-pressure-workload) |
+| Lower process RAM for Windows video | `vmm_fast` has the lowest peak process RSS in the BF16 8-second runtime comparison at 33.01 GiB; the INT8 transformer lowers it to 27.14 GiB. | [Video Windows](ltx23-video.md#windows-bf16-8-second-pressure-workload) |
 | Decoder capacity | Prefer the measured component route for the workload. A resident VAE can avoid weight transfers when it fits; Leaf offload and supported tiling are alternatives under memory pressure. Weight offloading does not eliminate activation memory. Video defaults to exact-streaming decode; tiling is an explicit fallback. | [Image phases](ltx23-image-phases.md), [Video decoder controls](../user/ltx2-video-parameters.md), [Qwen routes](qwen-image-21.md) |
-| FP8 weight-only | In the recorded precision pairs, Windows took 424.02 s versus its original BF16 reference of 390.85 s (+8.5%); Linux took 357.04 s versus 325.78 s (+9.6%). Peak RSS fell by 12.7% and 17.5%, respectively; absolute GPU peaks were effectively unchanged. The Windows percentage does not use the newer 384.23 s runtime control. Windows visual quality was user-accepted; Linux visual review is pending. | [Video FP8 measurements](ltx23-video.md#saved-fp8) |
+| LTX video / INT8 transformer | On Windows, the experimental INT8 transformer cut the tracked total by 15.9%, 18.4% and 22.1% versus BF16 with default SDPA, FlashAttention 2 and Sol-Attn on the same build, and peak RSS by 5.86 GiB. With Sol it took 219.38 s versus 388.46 s for BF16 with SDPA. INT8 output differs from BF16 (PSNR Y 33.44 to 36.16 dB against BF16 with the same attention). | [Video INT8 measurements](ltx23-video.md#windows-int8) |
 | WSL | LTX Image VMM Fast and `wsl_compat` took 286.57 s and 330.23 s versus 464.88 s for official Leaf, with identical PNGs and more peak GPU memory. LTX Image cuDNN and FlashAttention 2 denoised in 76.45 s and 79.86 s versus 83.87 s for SDPA; sequential WSL variation limits this comparison. The current LTX Video VMM Fast SDPA control took 700.53 s versus 883.64 s for Leaf and 1960.70 s for `wsl_compat`, across separate configurations/sessions. In the matched VMM Fast attention pair, Sol took 600.55 s overall and 359.22 s to denoise versus 700.53 s and 461.95 s for SDPA, with user-accepted visual quality. Qwen VMM Fast and `wsl_compat` took 220.29 s and 226.38 s versus 407.83 s for Leaf, with the same absolute GPU peak. Qwen cuDNN SDPA took 8.34 s longer than its SDPA control. | [LTX Image WSL](ltx23-image.md#wsl-bf16), [video WSL](ltx23-video.md#wsl-bf16), [Qwen WSL](qwen-image-21.md#wsl-10241024-bf16-runtime-control) |
 
 These are single workload observations, not causal allocator-only or low-RAM

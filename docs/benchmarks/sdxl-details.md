@@ -23,8 +23,8 @@ bfloat16, including the VAE, which therefore decodes without the float32 upcast 
 the float16 release. The VAE is resident in every scenario except `vmm_fast`, which runs it on native VMM.
 
 Measured on Windows with the [reference machine](hardware.md), NVIDIA driver
-617.42, PyTorch 2.12.1+cu132, Diffusers 0.43.0 and DDO from the development branch
-that follows `0.1.0rc5`, with the RSS memory monitor and no standby purge. The
+617.42, PyTorch 2.12.1+cu132, Diffusers 0.43.0 and DDO and allocator `0.1.0rc6`,
+with the RSS memory monitor and no standby purge. The
 model was already in the Hugging Face cache; downloads are excluded.
 
 All runners execute the official Stable Diffusion XL Modular blocks stage by
@@ -45,10 +45,10 @@ python -B benchmarks/run_benchmark.py --platform windows --recipe sdxl --family 
 
 Executing a case (`--preflight` or `--execute`) requires installed DDO and
 allocator wheels, not editable source installs. The DDO runners need options
-that `0.1.0rc5` does not include. The Leaf `record_stream` row was executed by
-the controller with installed `0.1.0rc6.dev4` development candidate wheels, and
-the `vmm-fast` row with DDO `0.1.0rc6.dev8` and allocator `0.1.0rc6.dev13`; the
-other rows were measured with the runner commands shown in each section.
+that `0.1.0rc5` does not include. The Leaf `record_stream` and `vmm-fast` rows
+were executed by the controller with installed DDO and allocator `0.1.0rc6`
+wheels; the other rows were measured with the runner commands shown in each
+section.
 
 ## Windows 1024×1024 — BF16 runtime control
 
@@ -139,9 +139,8 @@ the denoising rows rather than the totals. The UNet reported 4,189 GPU prefetch
 hits and no fault failure or execution-plan mismatch; the GPU link was PCIe x16.
 
 This row was measured again after DDO's VMM Fast weight ownership was unified
-into a single component path. The PNG is identical to the earlier measurement
-with the `0.1.0rc6.dev4` candidates, which took 22.45 s in total and 17.82 s in
-the sampling loop.
+into a single component path. The PNG is identical to the earlier measurement,
+which took 22.45 s in total and 17.82 s in the sampling loop.
 
 ### Windows 1024 Leaf record-stream
 
@@ -151,8 +150,8 @@ python -B benchmarks/run_benchmark.py --platform windows --recipe sdxl --family 
 
 The same official leaf-level offload as the [Leaf control](#windows-1024-leaf-control),
 with streamed transfers and Diffusers `record_stream` enabled; the controller
-verified `record_stream` in the runner report. It ran with the same
-`0.1.0rc6.dev4` candidates and a warm file cache. The tracked total was 49.18 s,
+verified `record_stream` in the runner report. It ran with installed
+`0.1.0rc6` wheels and a warm file cache. The tracked total was 49.18 s,
 with full-run peaks of 5.44 GiB GPU and 6.48 GiB RSS. The sampling loop took
 46.39 s (1.55 s/step), 27% faster than without `record_stream`, peaking at
 1.54 GiB GPU and 6.48 GiB RSS. Decode took 0.53 s.

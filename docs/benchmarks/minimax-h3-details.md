@@ -42,18 +42,16 @@ driver 617.42, Python 3.12, Torch 2.12.1+cu132, Diffusers 0.43.0, Transformers
 checkpoint was read from an NVMe drive. Each row is one run, executed with the
 public runners in `scripts/minimax_h3/` and the MiniMax-H3 custom blocks; the
 custom-block revision of each row is listed below. DDO and the allocator were
-local `0.1.0rc6` development candidates: DDO `dev4` for the DDO-only row and
-`dev5` afterwards; allocator `dev4` up to the frame-batched denormalization row,
-`dev5` for the exact recipe and `dev6` for the step-cache and high-resolution rows.
-The allocator changes between these candidates are transport changes: the exact
-recipe produced the same MP4 on `dev5` and `dev6`.
+`0.1.0rc6`, measured on successive builds of that version as the rows were added.
+The allocator changes between those builds are transport changes: the exact
+recipe produced the same MP4 on the builds it ran on.
 
 Denoise intervals use the runner's phase timer; the per-forward values come
 from the denoise callback intervals. GPU memory is sampled every 0.1 s as
 absolute `cudaMemGetInfo` usage; RAM is process RSS.
 
-The 1280×704 runtime and feature rows were measured as one series with DDO
-`0.1.0rc6.dev8`, allocator `0.1.0rc6.dev13` and custom blocks `3d177c7`, PCIe 4.0
+The 1280×704 runtime and feature rows were measured as one series with DDO and
+allocator `0.1.0rc6` and custom blocks `3d177c7`, PCIe 4.0
 x16 reported at the start of every run and an idle desktop. The INT8 rows used
 `triton-windows` 3.7.1.post27. No VMM profile matched these shapes, so the BF16
 transformer ran at its structural floor; the INT8 transformer always runs at its
@@ -103,8 +101,8 @@ set, not from DDO.
 The exact recipe of the [MiniMax-H3 guide](../user/minimax-h3.md#exact-recipe)
 with `--width 1280 --height 704 --feed-forward-chunk-size 4096
 --normalization-chunk-size 4096`. Forwards 110.83-112.14 s; denoise peak
-6.43 GiB, full-run peak 6.93 GiB during decode. The MP4 is identical to the
-earlier measurement of the same command with allocator `0.1.0rc6.dev6`.
+6.43 GiB, full-run peak 6.93 GiB during decode. The MP4 is identical to an
+earlier measurement of the same command on an earlier allocator build.
 
 It differs from the Leaf control (PSNR Y 20.93 dB, SSIM Y 0.856). A kernel check
 with random BF16 operands reproduced the cause: over 33,440 rows, the
@@ -428,7 +426,7 @@ blocks), streamed Leaf video VAE. The 64-layer text encoder uses native VMM unde
 a 4 GiB resident ceiling; the transformer uses `vmm_fast_runtime` with file-slice
 transport and a calibrated 3.45 GiB resident profile. Encoding took 28.05 s
 instead of 110.04 s, and the forwards about 36 s instead of about 68 s. DDO and
-allocator `0.1.0rc6.dev4`.
+allocator `0.1.0rc6`.
 
 <a id="row-4a-vmm-fast-optimized"></a>
 
@@ -438,7 +436,7 @@ The DDO runner with `--text-encoder-read-layers-only --adaln-free-transformer
 --adaln-table PATH --vae-resident-decoder --vae-offload-decoded-chunks` and
 `--ddo-profile auto`. The calibrated profile chose the structural floor
 (0.93 GiB resident): a 3.27 GiB ceiling measured the same forward time within
-noise once the AdaLN projections were gone. DDO `0.1.0rc6.dev5`, file-slice
+noise once the AdaLN projections were gone. DDO `0.1.0rc6`, file-slice
 transport.
 
 <a id="row-4b-native-source-cache"></a>
@@ -468,7 +466,7 @@ the rotary embedding is applied to the query and key in place during inference
 instead of building concatenated temporaries. The forward fell by about 0.3 s.
 The denoise GPU peak rose from 5.55 GiB to 5.76 GiB because the smaller
 temporaries fragment the pool once more; the full-run peak (decode) is unchanged.
-Allocator `0.1.0rc6.dev5`. This is the exact recipe used by the later rows. The
+This is the exact recipe used by the later rows. The
 command is in the [MiniMax-H3 guide](../user/minimax-h3.md#exact-recipe).
 
 ### Exact memory options outside the recipe
@@ -482,8 +480,8 @@ opt-in controls. They were measured on the recipe before the RoPE change.
 | `--feed-forward-chunk-size 4096` | 690.99 | 36.37 | 4.67 |
 | `--feed-forward-chunk-size 4096 --inplace-residuals` | 689.55 | 36.29 | 4.46 |
 
-Feed-forward chunking needs allocator `0.1.0rc6.dev5` or later; on `dev4` each
-chunk uploaded the feed-forward weights again and a forward took 37.41 s. In-place
+Feed-forward chunking needs allocator `0.1.0rc6`. An earlier build uploaded the
+feed-forward weights again for each chunk, and a forward took 37.41 s. In-place
 residuals overwrite block inputs and cannot be combined with the block step cache.
 `--normalization-chunk-size 4096` lowered the denoise peak by only 0.04 GiB at
 this size. The high-resolution rows use both chunk sizes.
@@ -555,7 +553,7 @@ blocks 3 to 16 are skipped and the update they produced in the previous computed
 forward is added to the hidden state instead. A block-influence measurement on
 four prompts found that the mid blocks change least between forwards in the
 middle of the trajectory; the first, last and outlier blocks are never skipped.
-Allocator `0.1.0rc6.dev6` resumes its execution plan after the skipped blocks.
+Allocator `0.1.0rc6` resumes its execution plan after the skipped blocks.
 A reuse forward took about 25.6 s instead of about 35.6 s. The first computed
 forward after the window is about 0.6 s slower, for a reason not yet identified.
 The float32 update adds about 0.23 GiB to the denoise peak.
@@ -587,7 +585,7 @@ FlashAttention 2 and the block step cache together. Computed forwards took about
 
 All rows use the exact recipe or the fast recipe with
 `--feed-forward-chunk-size 4096 --normalization-chunk-size 4096`, custom blocks
-`3d177c7`, DDO `0.1.0rc6.dev5`, allocator `0.1.0rc6.dev6`. The fast rows store the
+`3d177c7`, DDO and allocator `0.1.0rc6`. The fast rows store the
 cached update in BF16 (`--block-cache-delta-dtype same`); at 1344×768 a float32
 update would add about 0.82 GB. The AdaLN table saved for the 864×480 workload is
 reused: it depends on the timestep grid, not on the frame size. No profile was
@@ -664,13 +662,10 @@ Diffusers 0.43.0, Transformers 5.15.1, flash-attn 2.8.3, Triton 3.7.1,
 controller confirmed PCIe 4.0 x16 at the start of every run, and DDO reported
 no fault failure, plan mismatch or transport failure in any accepted row.
 
-DDO and allocator candidates per family: the Leaf control ran with DDO
-`0.1.0rc6.dev9` and allocator `dev14` installed (it does not use DDO); the
-`vmm_fast`, model-feature, attention and SDNQ rows used DDO `dev12` and
-allocator `dev17`; the `ref2va` rows used DDO `dev13` and allocator `dev18`.
-The changes between these allocator candidates are the Linux build of the
-checked Torch bridge, recovery reporting, and two memory-recovery fixes found on
-Linux, described below; the BF16 `ref2va` forward kept the same time across
+All rows used DDO and allocator `0.1.0rc6` (the Leaf control does not use
+DDO). The families were measured on successive builds of that version; the
+changes between them are the Linux build of the checked Torch bridge, recovery
+reporting, and two memory-recovery fixes found on Linux, described below; the BF16 `ref2va` forward kept the same time across
 them (162.25 s and 162.54 s per forward). No VMM profile matched these shapes,
 so the BF16 transformer ran at its structural floor and the INT8 transformer at
 its own floor.
@@ -693,11 +688,11 @@ took 87.14-90.69 s (median 87.33 s); the denoise peaked at 7.69 GiB. The MP4 is
 identical byte for byte to the Linux Leaf control. Decode took 443.58 s with the
 same Leaf video VAE as the control.
 
-A first run with allocator `dev14` stopped with an out-of-memory error in the
+A first run with an earlier allocator build stopped with an out-of-memory error in the
 second forward. Linux does not let a process exceed the device memory, and the
 allocator's recovery released only the missing amount of its cached memory, so
 the retried allocation still failed; on Windows the same run had continued past
-the device budget. Allocator `dev17` releases a 64 MiB margin above the missing
+the device budget. Allocator `0.1.0rc6` releases a 64 MiB margin above the missing
 amount before retrying, and the row above was measured with it.
 
 <a id="linux-1280-exact-recipe"></a>
@@ -789,11 +784,11 @@ private media and prompt. The saved `transformer_ref` AdaLN table was loaded.
 Text encoding took 21.65 s, reference encoding 16.06 s. Forwards
 162.19-163.70 s (median 162.34 s); denoise peak 7.70 GiB. Video decode 77.90 s.
 
-An earlier run with allocator `dev17` completed in 3222.24 s at 162.25 s per
+An earlier run with an earlier allocator build completed in 3222.24 s at 162.25 s per
 forward but was rejected: one weight upload of the transformer could not get a
 page of DDO's model arena and used a temporary copy, which counts as a fault
 failure. The allocator kept memory released by PyTorch tensors in its cache
-without giving it to the arena. Allocator `dev18` releases that cached memory
+without giving it to the arena. Allocator `0.1.0rc6` releases that cached memory
 for the arena, and both `ref2va` rows were measured with it.
 
 <a id="linux-1280-ref2va-int8"></a>

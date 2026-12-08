@@ -131,3 +131,21 @@ A monitor error or missing historical metric cannot count as zero usage.
 Use the [reproduction guide](reproduction.md) and the model's
 workload/route notes. Compare like timing, memory metric, interval and scope;
 callback intervals are not substitutes for synchronized CUDA warm timing.
+
+<a id="output-similarity"></a>
+
+## Output similarity: PSNR Y and SSIM Y
+
+When a case changes the computation, for example a quantized transformer or an
+approximate attention method, its video is not bit-identical to the reference.
+**PSNR Y** (peak signal-to-noise ratio, in dB) and **SSIM Y** (structural
+similarity, 1.0 means identical) compare the luma channel of every frame with
+the same frame of the reference video, using the FFmpeg `psnr` and `ssim`
+filters, and report the average over all frames. Higher values are closer to
+the reference. Identical videos have no finite PSNR and are reported by hash
+instead.
+
+These metrics measure distance from one reference, not visual quality. A
+diffusion trajectory can drift to a different but equally valid frame, which
+lowers both values without visible artifacts; read them together with the
+visual review stated next to each table.

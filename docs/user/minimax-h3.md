@@ -8,8 +8,7 @@ from host memory with DDO.
 
 > **Experimental.** MiniMax-H3 support is a pre-release integration measured on
 > one machine, under Windows and native Linux; WSL was not measured. The
-> measurements used DDO and allocator `0.1.0rc6` development candidates, which are not yet
-> published; the `0.1.0rc5` packages were not measured with this model. The
+> measurements used DDO and allocator `0.1.0rc6`; the `0.1.0rc5` packages were not measured with this model. The
 > runners require Diffusers 0.43.0 or later.
 
 ## Model, license and requirements

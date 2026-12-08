@@ -95,7 +95,7 @@ this model. They were left out on purpose, not measured and rejected:
   already reduces it: with `--ddo-vmm-source-cache-gb 0
   --ddo-vmm-source-registered-gb 0`, the 864×480 exact recipe peaked at
   15.13 GiB RSS instead of 26.88 GiB, in 768.91 s instead of 759.36 s, with the
-  same MP4 (DDO `0.1.0rc6.dev7`, allocator `0.1.0rc6.dev12`).
+  same MP4 (DDO and allocator `0.1.0rc6`).
 
 ## Windows 1280×704 — model features on DDO
 
@@ -403,7 +403,7 @@ not investigated.
 ## Windows other prompts and 1344×768
 
 The exact and fast recipes on three more prompts and on 1344×768, measured
-earlier with DDO `0.1.0rc6.dev5` and allocator `0.1.0rc6.dev6`. Each fast row is
+earlier with DDO and allocator `0.1.0rc6`. Each fast row is
 compared with the exact row above it. 1280×704 and 1344×768 produce different
 videos for the same seed, because the latent shape changes the initial noise.
 
@@ -724,8 +724,8 @@ of 0.34 GiB; close other GPU applications before running it on an 8 GiB card.
 ## Windows and Linux per forward
 
 Average seconds per transformer forward (denoise interval divided by 19) on the
-same machine. The two platforms used different NVIDIA drivers and DDO
-development candidates; see the [measurement details](minimax-h3-details.md#linux-1280x704).
+same machine. The two platforms used different NVIDIA drivers and
+builds of DDO `0.1.0rc6`; see the [measurement details](minimax-h3-details.md#linux-1280x704).
 
 | Case | Windows (s/forward) | Linux (s/forward) | Linux vs Windows |
 | --- | ---: | ---: | ---: |

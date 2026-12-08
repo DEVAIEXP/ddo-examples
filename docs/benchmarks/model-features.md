@@ -3,8 +3,8 @@
 The `model-features` family measures model optimizations on VMM Fast separately
 from runtime, attention and precision comparisons. The Windows LTX Video series
 completed with BF16 and default SDPA; observations and comparison limits appear
-below. Native Linux observations from the same ten-case queue appear in their
-own section. Qwen VAE observations are available for Linux and Windows. LTX Image
+below. Native Linux observations from an earlier queue, which measured its own
+no-feature control, appear in their own section. Qwen VAE observations are available for Linux and Windows. LTX Image
 has no additional cases in this series.
 
 LTX Video rows add one feature to the preceding row. Qwen also includes
@@ -25,7 +25,7 @@ no purge. Reclaim, compilation and alternative attention backends are disabled.
 
 | Case | What it does |
 | --- | --- |
-| `vmm-fast-control` | No model features; chunk sizes are zero |
+| Control | No model features; chunk sizes are zero |
 | `rope-reuse` | Reuses position information instead of rebuilding it at each step |
 | `compact-timesteps` | Keeps a smaller representation of each step's timing information |
 | `inplace-residuals` | Reuses intermediate buffers to avoid extra copies |
@@ -38,18 +38,21 @@ no purge. Reclaim, compilation and alternative attention backends are disabled.
 
 ### Profiles and output checks
 
-Every case builds its own shape profile, using up to two three-step calibrations
-without decode. Rotary reuse and compact timesteps change the transformer's
-input signature, so the no-feature profile cannot validate all cases. The
-control measurement applies its final profile recommendation. Subsequent
-measurements explicitly use that same resident budget while checking their own
-profile's input shapes. A different recommendation from a feature's calibration
-does not increase its measurement budget. A failure stops the series.
+The control is the completed VMM Fast runtime measurement of the same build and
+workload; the controller reuses it, or measures it first when no compatible
+session exists, and `--reference-manifest` selects a specific session. Every
+feature case builds its own shape profile, using up to two three-step
+calibrations without decode. Rotary reuse and compact timesteps change the
+transformer's input signature, so the no-feature profile cannot validate all
+cases. Each measurement explicitly uses the control's applied resident budget
+while checking its own profile's input shapes. A different recommendation from
+a feature's calibration does not increase its measurement budget. A failure
+stops the series.
 
-Calibration and inference have separate outputs and timings. The full queue
-contains at most 30 runner processes and 140 nominal denoising steps, excluding
-bootstrap relaunches. The second calibration is skipped when the first produces
-a final profile. Component budgets are not a total-VRAM limit.
+Calibration and inference have separate outputs and timings. The feature queue
+contains at most 27 runner processes and 126 nominal denoising steps, excluding
+bootstrap relaunches and the control. The second calibration is skipped when
+the first produces a final profile. Component budgets are not a total-VRAM limit.
 
 ### Preview the recipes
 
@@ -67,17 +70,21 @@ entry for this experiment. Ordinary VMM runner defaults remain unchanged.
 ### Windows — BF16
 
 One observation per case on an RTX 3060 Ti 8 GiB, NVIDIA driver 617.42,
-installed RC5, Torch 2.12.1+cu132 and Diffusers 0.41.0. Operator profiling was off.
-Calibration time is excluded. These results belong to the cumulative feature
-series; they do not replace the separate runtime or attention controls.
+DDO and allocator `0.1.0rc6`, Torch 2.12.1+cu132 and Diffusers 0.43.0, with the
+[local budget ceiling](../user/runner-controls.md#local-budget-ceiling) on by
+default. Operator profiling was off. Calibration time is excluded. These
+results belong to the cumulative feature series; they do not replace the
+separate runtime or attention controls.
 
-**Comparison limit:** the control applied the saved profile value of 0.6289 GiB;
-the additions used its byte-derived recommendation, 0.62890625 GiB. Integer
-budgets differ by 6,711 bytes. The strict equal-configured-budget criterion was
-therefore not met. All measurements reported identical weight residency:
-645,922,816 bytes total, comprising 608,174,080 execution-buffer bytes and
-37,748,736 arena bytes. This does not authorize silently treating the configured
-budgets as identical or rerunning the series automatically.
+The control row is the
+[Windows VMM Fast runtime measurement](ltx23-video-details.md#windows-8-second-vmm-fast);
+the series reused it rather than measuring a second control. Every addition
+used the control's applied resident budget of 696,254,464 bytes (0.65 GiB).
+Measured weight residency was 629,145,600 bytes for the control and RoPE reuse
+and 666,894,336 bytes from compact timesteps onward: 18 more 2 MiB arena pages
+stayed resident within the same budget. The control and RoPE reuse recorded
+about 2,600 and 2,400 ceiling refusals; the later cases recorded none, because
+their lower activation peaks stayed below the WDDM budget.
 
 Times are seconds. Average is denoise latency divided by eight steps. Full run
 includes all tracked setup, conditioning, denoising, video/audio decoding, output
@@ -96,74 +103,70 @@ equal displayed values and unavailable values have no marker.
 
 | Cumulative case | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Control: no features](ltx23-video-details.md#windows-cumulative-model-features) | 382.57 | 8.00 | 33.04 |
-| [+ RoPE reuse](ltx23-video-details.md#windows-cumulative-model-features) | 397.53&nbsp;🔴&nbsp;↑ | 8.00 | 33.29&nbsp;🔴&nbsp;↑ |
-| [+ Compact timesteps](ltx23-video-details.md#windows-cumulative-model-features) | 380.68&nbsp;🟢&nbsp;↓ | 6.46&nbsp;🟢&nbsp;↓ | 33.19&nbsp;🔴&nbsp;↑ |
-| [+ In-place residuals](ltx23-video-details.md#windows-cumulative-model-features) | 383.24&nbsp;🔴&nbsp;↑ | 5.62&nbsp;🟢&nbsp;↓ | 33.19&nbsp;🔴&nbsp;↑ |
-| [+ Fused RMS modulation](ltx23-video-details.md#windows-cumulative-model-features) | 388.63&nbsp;🔴&nbsp;↑ | 5.62&nbsp;🟢&nbsp;↓ | 33.19&nbsp;🔴&nbsp;↑ |
-| [+ Fused rotary pair](ltx23-video-details.md#windows-cumulative-model-features) | 384.14&nbsp;🔴&nbsp;↑ | 5.62&nbsp;🟢&nbsp;↓ | 33.19&nbsp;🔴&nbsp;↑ |
-| [+ Phase modulation](ltx23-video-details.md#windows-cumulative-model-features) | 389.72&nbsp;🔴&nbsp;↑ | 5.24&nbsp;🟢&nbsp;↓ | 33.19&nbsp;🔴&nbsp;↑ |
-| [+ Frame modulation](ltx23-video-details.md#windows-cumulative-model-features) | 381.97&nbsp;🟢&nbsp;↓ | 5.24&nbsp;🟢&nbsp;↓ | 33.18&nbsp;🔴&nbsp;↑ |
-| [+ Feed-forward chunk 1024](ltx23-video-details.md#windows-cumulative-model-features) | 393.70&nbsp;🔴&nbsp;↑ | 5.24&nbsp;🟢&nbsp;↓ | 33.19&nbsp;🔴&nbsp;↑ |
-| [+ Normalization chunk 1024](ltx23-video-details.md#windows-cumulative-model-features) | 388.66&nbsp;🔴&nbsp;↑ | 5.24&nbsp;🟢&nbsp;↓ | 33.18&nbsp;🔴&nbsp;↑ |
+| [Control: no features](ltx23-video-details.md#windows-cumulative-model-features) | 388.46 | 7.76 | 33.01 |
+| [+ RoPE reuse](ltx23-video-details.md#windows-cumulative-model-features) | 386.65&nbsp;🟢&nbsp;↓ | 7.75&nbsp;🟢&nbsp;↓ | 33.18&nbsp;🔴&nbsp;↑ |
+| [+ Compact timesteps](ltx23-video-details.md#windows-cumulative-model-features) | 371.23&nbsp;🟢&nbsp;↓ | 6.51&nbsp;🟢&nbsp;↓ | 33.17&nbsp;🔴&nbsp;↑ |
+| [+ In-place residuals](ltx23-video-details.md#windows-cumulative-model-features) | 369.60&nbsp;🟢&nbsp;↓ | 5.64&nbsp;🟢&nbsp;↓ | 33.17&nbsp;🔴&nbsp;↑ |
+| [+ Fused RMS modulation](ltx23-video-details.md#windows-cumulative-model-features) | 369.17&nbsp;🟢&nbsp;↓ | 5.64&nbsp;🟢&nbsp;↓ | 33.17&nbsp;🔴&nbsp;↑ |
+| [+ Fused rotary pair](ltx23-video-details.md#windows-cumulative-model-features) | 363.99&nbsp;🟢&nbsp;↓ | 5.64&nbsp;🟢&nbsp;↓ | 33.18&nbsp;🔴&nbsp;↑ |
+| [+ Phase modulation](ltx23-video-details.md#windows-cumulative-model-features) | 364.44&nbsp;🟢&nbsp;↓ | 5.24&nbsp;🟢&nbsp;↓ | 33.17&nbsp;🔴&nbsp;↑ |
+| [+ Frame modulation](ltx23-video-details.md#windows-cumulative-model-features) | 361.00&nbsp;🟢&nbsp;↓ | 5.24&nbsp;🟢&nbsp;↓ | 33.17&nbsp;🔴&nbsp;↑ |
+| [+ Feed-forward chunk 1024](ltx23-video-details.md#windows-cumulative-model-features) | 362.61&nbsp;🟢&nbsp;↓ | 5.24&nbsp;🟢&nbsp;↓ | 33.17&nbsp;🔴&nbsp;↑ |
+| [+ Normalization chunk 1024](ltx23-video-details.md#windows-cumulative-model-features) | 363.29&nbsp;🟢&nbsp;↓ | 5.24&nbsp;🟢&nbsp;↓ | 33.17&nbsp;🔴&nbsp;↑ |
 
 #### Denoising
 
 | Cumulative case | Latency (s) | Average (s/step) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: | ---: |
-| [Control: no features](ltx23-video-details.md#windows-cumulative-model-features) | 319.52 | 39.94 | 8.00 | 33.04 |
-| [+ RoPE reuse](ltx23-video-details.md#windows-cumulative-model-features) | 333.47&nbsp;🔴&nbsp;↑ | 41.68&nbsp;🔴&nbsp;↑ | 8.00 | 33.29&nbsp;🔴&nbsp;↑ |
-| [+ Compact timesteps](ltx23-video-details.md#windows-cumulative-model-features) | 315.94&nbsp;🟢&nbsp;↓ | 39.49&nbsp;🟢&nbsp;↓ | 6.46&nbsp;🟢&nbsp;↓ | 33.19&nbsp;🔴&nbsp;↑ |
-| [+ In-place residuals](ltx23-video-details.md#windows-cumulative-model-features) | 318.21&nbsp;🟢&nbsp;↓ | 39.78&nbsp;🟢&nbsp;↓ | 5.62&nbsp;🟢&nbsp;↓ | 33.19&nbsp;🔴&nbsp;↑ |
-| [+ Fused RMS modulation](ltx23-video-details.md#windows-cumulative-model-features) | 321.15&nbsp;🔴&nbsp;↑ | 40.14&nbsp;🔴&nbsp;↑ | 5.62&nbsp;🟢&nbsp;↓ | 33.19&nbsp;🔴&nbsp;↑ |
-| [+ Fused rotary pair](ltx23-video-details.md#windows-cumulative-model-features) | 315.65&nbsp;🟢&nbsp;↓ | 39.46&nbsp;🟢&nbsp;↓ | 5.62&nbsp;🟢&nbsp;↓ | 33.19&nbsp;🔴&nbsp;↑ |
-| [+ Phase modulation](ltx23-video-details.md#windows-cumulative-model-features) | 320.28&nbsp;🔴&nbsp;↑ | 40.04&nbsp;🔴&nbsp;↑ | 4.61&nbsp;🟢&nbsp;↓ | 33.19&nbsp;🔴&nbsp;↑ |
-| [+ Frame modulation](ltx23-video-details.md#windows-cumulative-model-features) | 313.21&nbsp;🟢&nbsp;↓ | 39.15&nbsp;🟢&nbsp;↓ | 4.10&nbsp;🟢&nbsp;↓ | 33.18&nbsp;🔴&nbsp;↑ |
-| [+ Feed-forward chunk 1024](ltx23-video-details.md#windows-cumulative-model-features) | 324.72&nbsp;🔴&nbsp;↑ | 40.59&nbsp;🔴&nbsp;↑ | 3.60&nbsp;🟢&nbsp;↓ | 33.19&nbsp;🔴&nbsp;↑ |
-| [+ Normalization chunk 1024](ltx23-video-details.md#windows-cumulative-model-features) | 320.47&nbsp;🔴&nbsp;↑ | 40.06&nbsp;🔴&nbsp;↑ | 3.60&nbsp;🟢&nbsp;↓ | 33.18&nbsp;🔴&nbsp;↑ |
+| [Control: no features](ltx23-video-details.md#windows-cumulative-model-features) | 327.42 | 40.93 | 7.76 | 33.01 |
+| [+ RoPE reuse](ltx23-video-details.md#windows-cumulative-model-features) | 323.56&nbsp;🟢&nbsp;↓ | 40.44&nbsp;🟢&nbsp;↓ | 7.75&nbsp;🟢&nbsp;↓ | 33.18&nbsp;🔴&nbsp;↑ |
+| [+ Compact timesteps](ltx23-video-details.md#windows-cumulative-model-features) | 307.98&nbsp;🟢&nbsp;↓ | 38.50&nbsp;🟢&nbsp;↓ | 6.51&nbsp;🟢&nbsp;↓ | 33.17&nbsp;🔴&nbsp;↑ |
+| [+ In-place residuals](ltx23-video-details.md#windows-cumulative-model-features) | 307.20&nbsp;🟢&nbsp;↓ | 38.40&nbsp;🟢&nbsp;↓ | 5.64&nbsp;🟢&nbsp;↓ | 33.17&nbsp;🔴&nbsp;↑ |
+| [+ Fused RMS modulation](ltx23-video-details.md#windows-cumulative-model-features) | 305.88&nbsp;🟢&nbsp;↓ | 38.24&nbsp;🟢&nbsp;↓ | 5.64&nbsp;🟢&nbsp;↓ | 33.17&nbsp;🔴&nbsp;↑ |
+| [+ Fused rotary pair](ltx23-video-details.md#windows-cumulative-model-features) | 300.23&nbsp;🟢&nbsp;↓ | 37.53&nbsp;🟢&nbsp;↓ | 5.64&nbsp;🟢&nbsp;↓ | 33.18&nbsp;🔴&nbsp;↑ |
+| [+ Phase modulation](ltx23-video-details.md#windows-cumulative-model-features) | 300.90&nbsp;🟢&nbsp;↓ | 37.61&nbsp;🟢&nbsp;↓ | 4.62&nbsp;🟢&nbsp;↓ | 33.17&nbsp;🔴&nbsp;↑ |
+| [+ Frame modulation](ltx23-video-details.md#windows-cumulative-model-features) | 297.98&nbsp;🟢&nbsp;↓ | 37.25&nbsp;🟢&nbsp;↓ | 4.12&nbsp;🟢&nbsp;↓ | 33.17&nbsp;🔴&nbsp;↑ |
+| [+ Feed-forward chunk 1024](ltx23-video-details.md#windows-cumulative-model-features) | 299.55&nbsp;🟢&nbsp;↓ | 37.44&nbsp;🟢&nbsp;↓ | 3.61&nbsp;🟢&nbsp;↓ | 33.17&nbsp;🔴&nbsp;↑ |
+| [+ Normalization chunk 1024](ltx23-video-details.md#windows-cumulative-model-features) | 299.93&nbsp;🟢&nbsp;↓ | 37.49&nbsp;🟢&nbsp;↓ | 3.61&nbsp;🟢&nbsp;↓ | 33.17&nbsp;🔴&nbsp;↑ |
 
 #### VAE decode
 
 | Cumulative case | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Control: no features](ltx23-video-details.md#windows-cumulative-model-features) | 18.93 | 7.62 | 16.18 |
-| [+ RoPE reuse](ltx23-video-details.md#windows-cumulative-model-features) | 18.87&nbsp;🟢&nbsp;↓ | 7.51&nbsp;🟢&nbsp;↓ | 16.20&nbsp;🔴&nbsp;↑ |
-| [+ Compact timesteps](ltx23-video-details.md#windows-cumulative-model-features) | 18.93 | 5.82&nbsp;🟢&nbsp;↓ | 16.07&nbsp;🟢&nbsp;↓ |
-| [+ In-place residuals](ltx23-video-details.md#windows-cumulative-model-features) | 19.18&nbsp;🔴&nbsp;↑ | 5.24&nbsp;🟢&nbsp;↓ | 16.12&nbsp;🟢&nbsp;↓ |
-| [+ Fused RMS modulation](ltx23-video-details.md#windows-cumulative-model-features) | 19.47&nbsp;🔴&nbsp;↑ | 5.24&nbsp;🟢&nbsp;↓ | 15.67&nbsp;🟢&nbsp;↓ |
-| [+ Fused rotary pair](ltx23-video-details.md#windows-cumulative-model-features) | 19.65&nbsp;🔴&nbsp;↑ | 5.24&nbsp;🟢&nbsp;↓ | 16.12&nbsp;🟢&nbsp;↓ |
-| [+ Phase modulation](ltx23-video-details.md#windows-cumulative-model-features) | 19.74&nbsp;🔴&nbsp;↑ | 5.24&nbsp;🟢&nbsp;↓ | 16.02&nbsp;🟢&nbsp;↓ |
-| [+ Frame modulation](ltx23-video-details.md#windows-cumulative-model-features) | 19.76&nbsp;🔴&nbsp;↑ | 5.24&nbsp;🟢&nbsp;↓ | 15.85&nbsp;🟢&nbsp;↓ |
-| [+ Feed-forward chunk 1024](ltx23-video-details.md#windows-cumulative-model-features) | 19.76&nbsp;🔴&nbsp;↑ | 5.24&nbsp;🟢&nbsp;↓ | 15.71&nbsp;🟢&nbsp;↓ |
-| [+ Normalization chunk 1024](ltx23-video-details.md#windows-cumulative-model-features) | 19.78&nbsp;🔴&nbsp;↑ | 5.24&nbsp;🟢&nbsp;↓ | 16.11&nbsp;🟢&nbsp;↓ |
+| [Control: no features](ltx23-video-details.md#windows-cumulative-model-features) | 18.43 | 6.78 | 15.58 |
+| [+ RoPE reuse](ltx23-video-details.md#windows-cumulative-model-features) | 18.47&nbsp;🔴&nbsp;↑ | 5.92&nbsp;🟢&nbsp;↓ | 15.99&nbsp;🔴&nbsp;↑ |
+| [+ Compact timesteps](ltx23-video-details.md#windows-cumulative-model-features) | 18.60&nbsp;🔴&nbsp;↑ | 5.82&nbsp;🟢&nbsp;↓ | 16.20&nbsp;🔴&nbsp;↑ |
+| [+ In-place residuals](ltx23-video-details.md#windows-cumulative-model-features) | 18.59&nbsp;🔴&nbsp;↑ | 5.24&nbsp;🟢&nbsp;↓ | 16.21&nbsp;🔴&nbsp;↑ |
+| [+ Fused RMS modulation](ltx23-video-details.md#windows-cumulative-model-features) | 18.60&nbsp;🔴&nbsp;↑ | 5.24&nbsp;🟢&nbsp;↓ | 16.10&nbsp;🔴&nbsp;↑ |
+| [+ Fused rotary pair](ltx23-video-details.md#windows-cumulative-model-features) | 18.61&nbsp;🔴&nbsp;↑ | 5.24&nbsp;🟢&nbsp;↓ | 16.12&nbsp;🔴&nbsp;↑ |
+| [+ Phase modulation](ltx23-video-details.md#windows-cumulative-model-features) | 18.64&nbsp;🔴&nbsp;↑ | 5.24&nbsp;🟢&nbsp;↓ | 15.58 |
+| [+ Frame modulation](ltx23-video-details.md#windows-cumulative-model-features) | 18.66&nbsp;🔴&nbsp;↑ | 5.24&nbsp;🟢&nbsp;↓ | 15.88&nbsp;🔴&nbsp;↑ |
+| [+ Feed-forward chunk 1024](ltx23-video-details.md#windows-cumulative-model-features) | 18.73&nbsp;🔴&nbsp;↑ | 5.24&nbsp;🟢&nbsp;↓ | 15.57&nbsp;🟢&nbsp;↓ |
+| [+ Normalization chunk 1024](ltx23-video-details.md#windows-cumulative-model-features) | 18.67&nbsp;🔴&nbsp;↑ | 5.24&nbsp;🟢&nbsp;↓ | 15.80&nbsp;🔴&nbsp;↑ |
 
 #### Output checks and recommendations
 
-These recommendations apply to this cumulative workload, subject to the budget
-limitation above. Each addition was measured once; small latency differences
-are not evidence of a repeatable speedup or regression.
+These recommendations apply to this cumulative workload. Each addition was
+measured once; small latency differences are not evidence of a repeatable
+speedup or regression.
 
-Compact timesteps, buffer reuse and modulation provided most of the memory
-savings. The fused operations did not establish a repeatable speed gain.
-Use chunking when extra memory headroom matters; it did not make this run faster.
-
-The first eight MP4s, through frame modulation, are byte-identical. Adding
-feed-forward chunking changes the MP4 hash; normalization chunking produces
-the same hash as that preceding chunked case. The user assessed the final
-chunked video as good overall, but reported a subtle dark spot in one frame.
-Because the two chunked files are identical, that assessment concerns their
-shared output. The corresponding control frame has not been compared, so
-neither the spot's origin nor its attribution to chunking is established.
+The first eight MP4s, from the control through frame modulation, are
+byte-identical. Adding feed-forward chunking changes the MP4 hash;
+normalization chunking produces the same hash as that preceding chunked case.
+The user assessed this chunked output as good overall, but reported a subtle
+dark spot in one frame. The corresponding control frame has not been compared,
+so neither the spot's origin nor its attribution to chunking is established.
 Decoded-pixel equivalence with the control remains unassessed.
 
-The clearest observed benefit is lower GPU memory. Denoise peak fell from
-8.00 GiB to 4.10 GiB through frame modulation, then to 3.60 GiB with chunking.
-Global peak fell to 5.24 GiB because other phases also consume GPU memory.
-The fully enabled case denoised in 320.47 s versus 319.52 s for the control;
-these single observations do not establish a speed improvement. Calibration
-was interleaved with measurements, and execution-order variation is not isolated.
-The non-chunked chain preserves the exact output in this selected workload;
-chunking offers additional denoise headroom with the visual caveat above.
+With the local budget ceiling on, the chain lowered both latency and GPU
+memory. Through frame modulation, denoising fell from 327.42 s to 297.98 s
+(−9.0%) and the full run from 388.46 s to 361.00 s (−7.1%) with the same
+output, while the denoise peak fell from 7.76 GiB to 4.12 GiB. The largest
+single drop came with compact timesteps, the first case without ceiling
+refusals. Chunking lowered the denoise peak further, to 3.61 GiB, without a
+speed gain. Global peak stayed at 5.24 GiB because other phases also consume
+GPU memory. Use the non-chunked chain for exact output; add chunking when extra
+denoise headroom matters, subject to the visual caveat above.
 
 <a id="linux-observations"></a>
 

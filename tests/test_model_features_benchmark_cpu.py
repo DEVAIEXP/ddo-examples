@@ -38,13 +38,18 @@ def no_cuda(monkeypatch):
             shell32=SimpleNamespace(IsUserAnAdmin=lambda: True)), raising=False)
 
 
-@pytest.mark.parametrize("recipe,count", [(features.VIDEO, 10), (features.QWEN, 9)])
+@pytest.mark.parametrize("recipe,count", [(features.VIDEO, 9), (features.QWEN, 9)])
 def test_cumulative_queue_and_defaults(tmp_path, recipe, count):
     plan = features.build_plan(suite, video, arguments(tmp_path, recipe))
     assert tuple(plan["cases"]) == features.case_names(recipe)
     assert len(plan["cases"]) == count
+    assert (features.CONTROL in plan["cases"]) is (recipe == features.QWEN)
     cases = list(plan["cases"].values())
     assert [s["name"] for s in cases[0]["stages"]] == ["profile-1", "profile-2", "measure"]
+    if recipe == features.VIDEO:
+        # The first addition follows the reused VMM Fast runtime control.
+        assert cases[0]["previous_case"] == cases[0]["feature_fixed_budget_case"] == features.CONTROL
+        assert cases[0]["added_feature"] == "reuse_rotary_embeddings"
     previous = cases[0]
     for name, case in list(plan["cases"].items())[1:]:
         if recipe == features.VIDEO:
@@ -72,8 +77,8 @@ def test_cumulative_queue_and_defaults(tmp_path, recipe, count):
     if recipe == features.VIDEO:
         assert cases[-1]["model_features"]["feed_forward_chunk_size"] == 1024
         assert cases[-1]["model_features"]["normalization_chunk_size"] == 1024
-        assert "--no-reuse-rotary-embeddings" in cases[0]["stages"][-1]["command"]
-        assert "--no-reuse-rotary-embeddings" not in cases[1]["stages"][-1]["command"]
+        assert "--no-reuse-rotary-embeddings" not in cases[0]["stages"][-1]["command"]
+        assert "--reuse-rotary-embeddings" in cases[0]["stages"][-1]["command"]
     else:
         assert cases[0]["routes"]["vae"] == "native_vmm"
         assert cases[-1]["model_features"]["vae_band_rows"] is None
@@ -82,7 +87,11 @@ def test_cumulative_queue_and_defaults(tmp_path, recipe, count):
 
 def test_selected_case_keeps_prerequisites_and_platform_scope(tmp_path):
     args = arguments(tmp_path, case="compact-timesteps")
-    assert list(features.build_plan(suite, video, args)["cases"]) == [features.CONTROL, "rope-reuse", "compact-timesteps"]
+    assert list(features.build_plan(suite, video, args)["cases"]) == ["rope-reuse", "compact-timesteps"]
+    args.case = features.CONTROL
+    with pytest.raises(ValueError, match="different model-feature series"):
+        features.build_plan(suite, video, args)
+    args.case = "compact-timesteps"
     args.platform = "wsl"
     with pytest.raises(ValueError, match="Windows"):
         features.build_plan(suite, video, args)
@@ -97,12 +106,11 @@ def test_linux_video_queue_preserves_native_routes_and_excludes_purge(tmp_path, 
     plan = features.build_plan(suite, video, args)
     monkeypatch.setattr(sys, "argv", ["CPU-parser-check", "--help"])
     parse = importlib.import_module("scripts.ltx2_video.run_model_features_distilled").parse_args
-    assert len(plan["cases"]) == 10
-    assert plan["cases"][features.CONTROL]["feature_control_exact_budget"] is True
+    assert len(plan["cases"]) == 9 and features.CONTROL not in plan["cases"]
     for name, case in plan["cases"].items():
         assert case["routes"] == {"transformer": "vmm_fast_runtime", "encoder": "native_vmm", "vae": "resident"}
-        if name != features.CONTROL:
-            assert case["feature_fixed_budget_case"] == features.CONTROL
+        assert case["feature_fixed_budget_case"] == features.CONTROL
+        assert "feature_control_exact_budget" not in case
         for stage in case["stages"]:
             command = stage["command"]
             assert not any(flag.startswith("--purge-") for flag in command)
@@ -119,10 +127,11 @@ def test_linux_video_queue_preserves_native_routes_and_excludes_purge(tmp_path, 
                 assert getattr(parsed, key) == value
 
 
-def test_windows_control_keeps_its_existing_profile_policy(tmp_path):
+def test_windows_video_series_keeps_the_runtime_recipe_and_purge(tmp_path):
     plan = features.build_plan(suite, video, arguments(tmp_path))
-    assert "feature_control_exact_budget" not in plan["cases"][features.CONTROL]
-    assert "--purge-before-transformer" in plan["cases"][features.CONTROL]["stages"][-1]["command"]
+    first = plan["cases"]["rope-reuse"]
+    assert "feature_control_exact_budget" not in first
+    assert "--purge-before-transformer" in first["stages"][-1]["command"]
     args = arguments(tmp_path, features.QWEN)
     args.platform = "wsl"
     with pytest.raises(ValueError, match="Windows or native Linux"):
@@ -156,7 +165,7 @@ def test_features_require_application_and_submission_evidence(tmp_path):
         del report[metric]
         with pytest.raises(ValueError):
             features.verify_features(features.VIDEO, final, report)
-    case = plan["cases"][features.CONTROL]
+    case = plan["cases"]["rope-reuse"]
     report = report_for(case)
     report["requested_controls"]["phase_modulation"] = True
     with pytest.raises(ValueError):
@@ -278,8 +287,8 @@ def test_own_profile_keeps_control_budget_and_rejects_shape_mismatch(tmp_path, m
         features.fixed_budget_measurement({}, case, {"profile_receipt": receipt}, command)
 
 
-def test_linux_control_and_addition_use_exact_bytes_and_reject_rounding(tmp_path, monkeypatch):
-    args = arguments(tmp_path, case="rope-reuse")
+def test_linux_control_uses_exact_bytes_and_rejects_rounding(tmp_path, monkeypatch):
+    args = arguments(tmp_path, features.QWEN, case="single-frame")
     args.platform = "linux"
     monkeypatch.setattr(video, "current_platform", lambda: "linux")
     plan = features.build_plan(suite, video, args)
@@ -300,13 +309,6 @@ def test_linux_control_and_addition_use_exact_bytes_and_reject_rounding(tmp_path
     state = {"identity": {"plan": plan}, "cases": {features.CONTROL: {
         "status": "completed", "profile_receipt": receipt, "artifacts": artifacts}}}
     assert features.control_profile(state, features.CONTROL)["resident_budget_bytes"] == budget
-    addition = plan["cases"]["rope-reuse"]
-    own = write_json(tmp_path / "addition-profile.json", {"context": {"name": addition["profile"]},
-        "recommendation": {"vmm_build_stage": "final", "vmm_resident_weight_budget_bytes": 4*2**30}})
-    added, added_command = features.fixed_budget_measurement(state, addition, {"profile_receipt": own},
-                                                            addition["stages"][-1]["command"])
-    assert added["feature_fixed_budget_bytes"] == effective["feature_fixed_budget_bytes"] == budget
-    assert added_command[added_command.index(flag)+1] == command[command.index(flag)+1]
     report["ddo_profile"]["resident_budget_gb"] = round(budget/2**30, 4)
     write_json(tmp_path / "control-metrics.json", report)
     state["cases"][features.CONTROL]["artifacts"] = {str(tmp_path / "control-metrics.json"): suite.digest(tmp_path / "control-metrics.json")}
@@ -314,8 +316,39 @@ def test_linux_control_and_addition_use_exact_bytes_and_reject_rounding(tmp_path
         features.control_profile(state, features.CONTROL)
 
 
+@pytest.mark.parametrize("platform", ["windows", "linux"])
+def test_video_additions_use_the_reused_runtime_control_budget(tmp_path, monkeypatch, platform):
+    args = arguments(tmp_path, case="rope-reuse")
+    args.platform = platform
+    monkeypatch.setattr(video, "current_platform", lambda: platform)
+    plan = features.build_plan(suite, video, args)
+    budget = 696254464
+    control_receipt = write_json(tmp_path / "control/profile.json", {"recommendation": {
+        "vmm_build_stage": "final", "vmm_resident_weight_budget_bytes": budget}})
+    artifacts = write_json(tmp_path / "control/metrics.json", {})
+    state = {"identity": {"plan": plan, "feature_control_reference": {
+        "artifacts": artifacts, "profile_receipt": control_receipt, "resident_budget_bytes": budget,
+        "summary": {}}}, "cases": {"rope-reuse": {"status": "pending"}}}
+    assert features.control_profile(state, features.CONTROL) == {
+        "profile_receipt": control_receipt, "resident_budget_bytes": budget}
+    addition = plan["cases"]["rope-reuse"]
+    own = write_json(tmp_path / "addition-profile.json", {"context": {"name": addition["profile"]},
+        "recommendation": {"vmm_build_stage": "final", "vmm_resident_weight_budget_bytes": 4*2**30}})
+    added, command = features.fixed_budget_measurement(state, addition, {"profile_receipt": own},
+                                                      addition["stages"][-1]["command"])
+    flag = "--ddo-vmm-resident-weight-budget-gb"
+    assert added["feature_fixed_budget_bytes"] == budget
+    assert float(command[command.index(flag)+1]) * 2**30 == budget
+    Path(next(iter(artifacts))).write_text("changed")
+    with pytest.raises(ValueError, match="reused VMM Fast control"):
+        features.control_profile(state, features.CONTROL)
+    del state["identity"]["feature_control_reference"]
+    with pytest.raises(ValueError, match="reused VMM Fast control"):
+        features.control_profile(state, features.CONTROL)
+
+
 def test_controller_applies_exact_budget_to_linux_control_before_completion(tmp_path, monkeypatch):
-    args = arguments(tmp_path, case=features.CONTROL)
+    args = arguments(tmp_path, features.QWEN, case=features.CONTROL)
     args.platform = "linux"
     monkeypatch.setattr(video, "current_platform", lambda: "linux")
     plan = features.build_plan(suite, video, args)
@@ -343,7 +376,7 @@ def test_controller_applies_exact_budget_to_linux_control_before_completion(tmp_
 
 @pytest.mark.parametrize("budget", [None, True, 0, -1, 1.25])
 def test_linux_control_rejects_unavailable_or_invalid_byte_budget(tmp_path, monkeypatch, budget):
-    args = arguments(tmp_path, case=features.CONTROL)
+    args = arguments(tmp_path, features.QWEN, case=features.CONTROL)
     args.platform = "linux"
     monkeypatch.setattr(video, "current_platform", lambda: "linux")
     control = features.build_plan(suite, video, args)["cases"][features.CONTROL]
@@ -372,6 +405,12 @@ def test_linux_preflight_selects_library_hash_and_never_launches_child(tmp_path,
         calls.append((plan, expected))
         return {"plan": plan, "dll_sha256": expected}
     monkeypatch.setattr(suite, "execution_identity", identity)
+    references = []
+    def reference(parser, args, identity, control_plan, validate, run, verify=None):
+        # Preflight resolves the reused VMM Fast control from the runtime plan of the same workload.
+        references.append(control_plan)
+        return {"manifest": "runtime-control", "resident_budget_bytes": 1}
+    monkeypatch.setattr(suite, "ensure_attention_reference", reference)
     monkeypatch.setattr(sys, "argv", ["CPU-preflight", "--platform", "linux", "--recipe", features.VIDEO,
         "--family", "model-features", "--fixtures-dir", str(fixtures), "--ffmpeg-bin", str(tools),
         "--expected-library-sha256", "a"*64, "--preflight"])
@@ -380,6 +419,10 @@ def test_linux_preflight_selects_library_hash_and_never_launches_child(tmp_path,
     assert len(calls) == 1 and calls[0][1] == "a"*64
     assert result["plan"]["platform"] == "linux"
     assert len(result["fixture_sha256"]) == len(result["ffmpeg_sha256"]) == 2
+    assert set(result["fixture_sha256"]) == {"man_guitar.png", "diff_vocal_song.mp3"}
+    assert result["feature_control_reference"]["manifest"] == "runtime-control"
+    assert len(references) == 1 and list(references[0]["cases"]) == ["vmm-fast"]
+    assert references[0]["ffprobe"] == result["plan"]["ffprobe"]
 
 
 def test_controller_injects_fixed_budget_only_into_measurement(tmp_path, monkeypatch):
@@ -421,8 +464,11 @@ def test_video_summary_compares_mp4_hash_to_control_and_previous(tmp_path, ident
     new_video = tmp_path / "new.mp4"
     new_video.write_bytes(b"container fixture" if identical else b"different container")
     current[str(new_video)] = suite.digest(new_video)
-    state = {"identity": {"plan": plan}, "cases": {features.CONTROL: {
-        "status": "completed", "artifacts": old, "summary": suite.measurement_summary(old)}}}
+    # The video control is the reused VMM Fast runtime session, recorded in the series identity.
+    receipt = write_json(tmp_path / "control-profile.json", {})
+    state = {"identity": {"plan": plan, "feature_control_reference": {
+        "artifacts": old, "profile_receipt": receipt, "resident_budget_bytes": 1,
+        "summary": suite.measurement_summary(old)}}, "cases": {}}
     result = features.feature_summary(state, "rope-reuse", current)["model_features"]
     for key in ("previous", "control"):
         assert result[key]["delta"]["output"]["mp4_sha256_identical"] is identical

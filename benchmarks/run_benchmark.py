@@ -429,7 +429,7 @@ def video_int8_plan(args):
     the VMM Fast measure command without `--ddo-profile`, plus `--int8-transformer`.
     """
     if args.int8_checkpoint is None:
-        raise ValueError("The INT8 cases require --int8-checkpoint pointing to the converted model root.")
+        raise ValueError("The INT8 cases require --int8-checkpoint: a converted model root or Hub model ID.")
     base_args = argparse.Namespace(**{**vars(args), "family": "runtime", "case": "vmm-fast", "profile_file": None})
     plan = video_runtime_plan(base_args)
     base = plan["cases"]["vmm-fast"]
@@ -439,7 +439,8 @@ def video_int8_plan(args):
     del command[position:position + 2]
     backend = INT8_CASES[args.case]
     command[command.index("--video-self-attention") + 1] = backend
-    root = str(Path(args.int8_checkpoint).resolve())
+    from scripts.helpers.model_sources import source_argument
+    root = source_argument(args.int8_checkpoint)
     command += ["--int8-transformer", root]
     case = {**base, "profile": None, "stages": [{**measure, "command": command}],
             "int8_checkpoint": root, "comparison_control": "vmm-fast"}
@@ -830,15 +831,18 @@ def video_attention_plan(args, previous):
 def verified_video_attention_reference(suite, manifest, previous, manifest_sha, identity):
     def comparable(value):
         result = {key: item for key, item in value.items()
-                  if key not in ("plan", "video_saved_profile", "sol_attn_dependency")}
-        updated = {"benchmarks/run_benchmark.py", "benchmarks/image_suite.py",
+                  if key not in ("plan", "video_saved_profile", "sol_attn_dependency", "vmm_attention_reference",
+                                 "feature_control_reference")}
+        # Benchmark controller sources do not change the measured runner; every other source must match.
+        updated = {"benchmarks/run_benchmark.py", "benchmarks/image_suite.py", "benchmarks/model_features_suite.py",
                    "scripts/helpers/ltx2/video_self_attention.py"}
         result["runner_sha256"] = {Path(key).as_posix(): item for key, item in result["runner_sha256"].items()
                                    if Path(key).as_posix() not in updated}
         return result
 
     def workload(plan):
-        return {key: item for key, item in plan.items() if key not in ("family", "cases")}
+        return {key: item for key, item in plan.items()
+                if key not in ("family", "cases", "feature_comparison", "profile_policy")}
 
     old = previous["identity"]
     record = previous["cases"]["vmm-fast"]
@@ -863,7 +867,7 @@ def verified_video_attention_reference(suite, manifest, previous, manifest_sha, 
             or digest(manifest) != manifest_sha):
         raise ValueError("The reference did not apply the saved final SDPA profile.")
     return {"manifest": str(manifest), "manifest_sha256": manifest_sha, "artifacts": artifacts,
-            "profile_receipt": receipt, "resident_budget_bytes": budget}
+            "profile_receipt": receipt, "resident_budget_bytes": budget, "summary": record.get("summary")}
 
 
 def video_case_description(name, family):
@@ -895,8 +899,8 @@ def video_runtime_main(suite):
     parser.add_argument("--reference-manifest", type=Path)
     parser.add_argument("--fp8-model-path", type=Path, help="Saved FP8 local root or Hub model ID; precision case only.")
     parser.add_argument("--int8-checkpoint", type=Path,
-                        help="Root of a transformer converted with scripts/ltx2_video/convert_int8_transformer.py; "
-                             "INT8 precision cases only.")
+                        help="Converted INT8 root (scripts/ltx2_video/convert_int8_transformer.py) or Hub model ID; "
+                             "default elismasilva/ltx2.3_int8_convrot256_g128. INT8 precision cases only.")
     parser.add_argument("--profile-file", type=Path,
                         help="Existing final Windows VMM Fast profile or calibrated Linux linear video profile.")
     parser.add_argument("--expandable-segments", action="store_true",
@@ -926,8 +930,10 @@ def video_runtime_main(suite):
         if args.case != FP8_CASE:
             parser.error("Select --family precision with --case fp8-weight-only or an INT8 case "
                          f"({', '.join(INT8_CASES)}).")
-    if int8 and (args.int8_checkpoint is None or args.fp8_model_path):
-        parser.error("The INT8 cases need --int8-checkpoint <converted-root> and no --fp8-model-path.")
+    if int8 and args.int8_checkpoint is None:
+        args.int8_checkpoint = Path("elismasilva/ltx2.3_int8_convrot256_g128")
+    if int8 and args.fp8_model_path:
+        parser.error("The INT8 cases do not take --fp8-model-path.")
     if args.fp8_model_path and not precision:
         parser.error("--fp8-model-path requires the precision family.")
     if args.int8_checkpoint and not int8:

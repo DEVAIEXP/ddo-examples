@@ -5,6 +5,7 @@ import re
 
 QWEN_BF16_VAE = "elismasilva/qwen-image-2.1-bf16-vae"
 LTX_VIDEO_FP8 = "elismasilva/ltx2.3_video_fp8_distilled_transformer"
+LTX_VIDEO_INT8 = "elismasilva/ltx2.3_int8_convrot256_g128"
 
 
 def source_argument(source):
@@ -39,6 +40,8 @@ def resolve_plan_sources(plan):
             flags = ["--vae-model-path"]
             if "--transformer-fp8-weight-only" in command:
                 flags.append("--model-path")
+            if "--int8-transformer" in command:
+                flags.append("--int8-transformer")
             for flag in flags:
                 if flag not in command:
                     continue
@@ -47,8 +50,9 @@ def resolve_plan_sources(plan):
                 if value not in resolved:
                     resolved[value] = str(resolve_model_source(value))
                 command[index] = resolved[value]
-        if case.get("fp8_model_path") in resolved:
-            case["fp8_model_path"] = resolved[case["fp8_model_path"]]
+        for key in ("fp8_model_path", "int8_checkpoint"):
+            if case.get(key) in resolved:
+                case[key] = resolved[case[key]]
     hub_sources = {key: value for key, value in resolved.items() if key != value}
     if hub_sources:
         plan["hub_model_sources"] = hub_sources

@@ -1,4 +1,8 @@
-"""Cumulative model features with one calibrated VMM Fast budget per series."""
+"""Cumulative model features with one calibrated VMM Fast budget per series.
+
+The LTX video series has no control case of its own: its control is the completed VMM Fast runtime session of the
+same build (the same command without features, through the public runner), reused like the attention reference.
+"""
 
 import argparse
 from copy import deepcopy
@@ -41,9 +45,9 @@ VIDEO_CHUNKS = (("feed-forward-1024", "feed_forward_chunk_size", 1024),
 def case_names(recipe):
     if recipe not in (VIDEO, QWEN):
         raise ValueError("No reviewed model-feature series is available for LTX Image.")
-    additions = (*VIDEO_FEATURES, *VIDEO_CHUNKS) if recipe == VIDEO else QWEN_FEATURES
-    return (CONTROL, *(item[0] for item in additions),
-            *(() if recipe == VIDEO else (item[0] for item in QWEN_BRANCHES)))
+    if recipe == VIDEO:
+        return tuple(item[0] for item in (*VIDEO_FEATURES, *VIDEO_CHUNKS))
+    return (CONTROL, *(item[0] for item in QWEN_FEATURES), *(item[0] for item in QWEN_BRANCHES))
 
 
 def case_description(recipe, name):
@@ -150,11 +154,29 @@ def build_plan(suite, video, args):
         previous = name
         if args.case == name:
             break
+    if args.recipe == VIDEO:
+        # The control is the reused VMM Fast runtime session (see `control_reference`), not a case of this series.
+        del cases[CONTROL]
     plan.update(family="model-features", cases=cases,
                 feature_comparison="cumulative additions or explicit branch parent; unchanged-budget SDPA control",
                 profile_policy=("calibrate each video case; measure at the control budget" if args.recipe == VIDEO
                                 else "calibrate the control only; reuse its final profile and budget"))
     return plan
+
+
+def reused_control(state, name):
+    """The reused VMM Fast runtime control of a video series, with intact receipts; None for a series case."""
+    if __package__:
+        from . import image_suite as suite
+    else:
+        import image_suite as suite
+    if name in state["cases"]:
+        return None
+    reference = state["identity"].get("feature_control_reference")
+    if (name != CONTROL or not reference or not suite.receipts_valid(reference.get("artifacts", {}))
+            or len(reference.get("profile_receipt", {})) != 1 or not suite.receipts_valid(reference["profile_receipt"])):
+        raise ValueError("The reused VMM Fast control or its profile is missing or has changed.")
+    return reference
 
 
 def control_profile(state, name):
@@ -163,6 +185,10 @@ def control_profile(state, name):
         from . import image_suite as suite
     else:
         import image_suite as suite
+    reference = reused_control(state, name)
+    if reference is not None:
+        return {"profile_receipt": reference["profile_receipt"],
+                "resident_budget_bytes": reference["resident_budget_bytes"]}
     record = state["cases"][name]
     receipt = record.get("profile_receipt", {})
     if (record.get("status") != "completed" or not suite.receipts_valid(record.get("artifacts", {}))
@@ -284,7 +310,9 @@ def feature_summary(state, name, artifacts):
                           ("control", case["feature_control_case"])):
         if not target or target == name:
             continue
-        reference = state["cases"][target]
+        reused = reused_control(state, target)
+        reference = state["cases"][target] if reused is None else {
+            "status": "completed", "artifacts": reused["artifacts"], "summary": reused["summary"]}
         if reference.get("status") != "completed" or not suite.receipts_valid(reference.get("artifacts", {})):
             raise ValueError("A cumulative feature reference is incomplete or changed.")
         old = reference["summary"]
@@ -327,6 +355,9 @@ def main(suite, video, run):
     parser.add_argument("--expected-library-sha256",
                         help="Optional Linux library SHA-256 to require; defaults to the installed wheel record.")
     parser.add_argument("--session-action", choices=("continue", "restart"))
+    parser.add_argument("--reference-manifest", type=Path,
+                        help="LTX video: completed VMM Fast runtime manifest used as the series control; by default "
+                             "the newest compatible one is reused, or measured first when none exists.")
     parser.add_argument("--list-cases", action="store_true")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--preflight", action="store_true")
@@ -374,8 +405,28 @@ def main(suite, video, run):
         identity["vae_source"] = {str(p): suite.digest(p) for p in
                                   (source / "config.json", *sorted(source.glob("*.safetensors")))}
     if args.recipe == VIDEO:
-        identity.update(fixture_sha256={p: suite.digest(Path(p)) for p in plan["fixtures"]},
+        # Same identity fields as the runtime session, so the VMM Fast control can be compared and reused.
+        identity.update(fixture_sha256={Path(p).name: suite.digest(Path(p)) for p in plan["fixtures"]},
                         ffmpeg_sha256={name: suite.digest(Path(p)) for name, p in tools.items()})
+        control_args = argparse.Namespace(**{**vars(args), "family": "runtime", "case": "vmm-fast",
+                                            "attention_runtime": None, "profile_file": None,
+                                            "expandable_segments": False})
+        control_args.custom_blocks = args.custom_blocks or suite.ROOT / "modular_diffusers/custom_blocks/ltx2_video"
+        control_args.fixtures_dir = args.fixtures_dir or suite.ROOT / "benchmarks/inputs/ltx23-video-5s"
+        control_plan = video.video_runtime_plan(control_args)
+        control_plan["ffprobe"] = plan["ffprobe"]
+        control_plan["environment_overrides"]["DDO_RUNNER_FFMPEG_BIN"] = plan["environment_overrides"][
+            "DDO_RUNNER_FFMPEG_BIN"]
+
+        def validate(path, target):
+            return video.verified_video_attention_reference(suite, path, suite.read_json(path), suite.digest(path),
+                                                            target)
+
+        reference = suite.ensure_attention_reference(
+            parser, args, identity, control_plan, validate, run,
+            verify=lambda *stage: video.verify_video_stage(control_plan, *stage))
+        if reference is not None:
+            identity["feature_control_reference"] = reference
     if args.preflight:
         print(json.dumps(identity, indent=2))
         return

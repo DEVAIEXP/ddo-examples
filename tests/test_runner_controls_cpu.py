@@ -558,7 +558,8 @@ def documented_image_commands():
                       for name, body in re.findall(r"\$(\w+)\s*=\s*@\((.*?)\)", block, re.S)}
             block = re.sub(r"[`\\]\r?\n", " ", block)
             for line in block.splitlines():
-                if not re.search(r"python\s+-B\s+scripts/(?:ltx2_image|ltx2_video|qwen_image_21)/", line):
+                # Runner entries only; checkpoint converters have their own CLI and are checked below.
+                if not re.search(r"python\s+-B\s+scripts/(?:ltx2_image|ltx2_video|qwen_image_21)/run_", line):
                     continue
                 tokens = shlex.split(line)
                 arguments = [part for token in tokens[3:]
@@ -569,7 +570,14 @@ def documented_image_commands():
 
 
 @pytest.mark.parametrize("page,runner,arguments", documented_image_commands())
-def test_documented_image_recipe_matches_public_parser(page, runner, arguments, monkeypatch):
+def test_documented_image_recipe_matches_public_parser(page, runner, arguments, monkeypatch, tmp_path):
+    value = arguments.index("--int8-transformer") + 1 if "--int8-transformer" in arguments else None
+    if value is not None and value < len(arguments) and not arguments[value].startswith("--"):
+        # A documented local root must be a converted folder; the placeholder path does not exist here.
+        arguments = list(arguments)
+        arguments[value] = str(tmp_path)
+        (tmp_path / "transformer").mkdir()
+        (tmp_path / "transformer" / "int8_quantization.json").write_text("{}")
     monkeypatch.setattr(sys, "argv", [runner, *arguments])
     if "--help" in arguments:
         with pytest.raises(SystemExit) as result:
@@ -577,6 +585,28 @@ def test_documented_image_recipe_matches_public_parser(page, runner, arguments, 
         assert result.value.code == 0, page
     else:
         parser_body(ROOT / runner)()
+
+
+def test_documented_video_int8_conversion_matches_the_converter(monkeypatch):
+    """The guide's conversion command parses with the converter's own arguments and converts nothing."""
+    import re
+    import shlex
+
+    from scripts.ltx2_video import convert_int8_transformer as converter
+
+    text = (ROOT / "docs/user/ltx2-video.md").read_text(encoding="utf-8")
+    block = re.search(r"python -B scripts/ltx2_video/convert_int8_transformer\.py.*?(?=```)", text, re.S).group(0)
+    line = re.sub(r"`\r?\n\s*", " ", block)
+    class Parsed(Exception):
+        pass
+
+    def source_folder(*args):
+        raise Parsed(args)
+
+    monkeypatch.setattr(converter, "source_folder", source_folder)
+    with pytest.raises(Parsed) as parsed:
+        converter.main(shlex.split(line)[3:])
+    assert parsed.value.args[0] == (converter.MODEL_PATH, False)
 
 
 @pytest.mark.parametrize("level,calls", [(0, 0), (1, 0), (2, 1)])

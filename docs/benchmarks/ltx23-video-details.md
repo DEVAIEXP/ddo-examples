@@ -19,26 +19,25 @@ saving the output.
 ### Windows cumulative model features
 
 The [feature observations](model-features.md#windows-observations) use the same
-guitar-conditioned 1280×704/193-frame/eight-step/seed-43 workload on installed
-RC5, RTX 3060 Ti 8 GiB and driver 617.42. All ten measurements use BF16 and
-default SDPA, native encoder, resident CUDA exact-streaming VAE, active source
-dispatcher and purge only before the transformer. Reclaim, compilation and
-operator tracing are off. Features accumulate in the published order.
+guitar-conditioned 1280×704/193-frame/eight-step/seed-43 workload with DDO and
+allocator `0.1.0rc6`, Diffusers 0.43.0, RTX 3060 Ti 8 GiB and driver 617.42.
+All measurements use BF16 and default SDPA, native encoder, resident CUDA
+exact-streaming VAE, active source dispatcher, the local budget ceiling and
+purge only before the transformer. Reclaim, compilation and operator tracing
+are off. Features accumulate in the published order.
 
-Each video case calibrated its own final input-shape profile before measurement.
-The control applied 0.6289 GiB from its profile; additions used the byte-derived
-0.62890625 GiB recommendation. This 6,711-byte integer-budget difference means
-the intended strict equal-configured-budget criterion was not met. Reported
-weight residency was identical across measurements. Profiles matched actual
-input shapes, requested features had application evidence, and all ten MP4s
-passed dimensions/frame-count/audio-stream validation. No positive final native
-failure or quarantine counter was observed in the recorded transformer reports.
+The control is the [Windows VMM Fast](#windows-8-second-vmm-fast) runtime
+measurement, reused by the series. Each of the nine feature cases calibrated
+its own final input-shape profile and was measured with the control's applied
+resident budget of 696,254,464 bytes. Profiles matched actual input shapes,
+requested features had application evidence, and all MP4s passed
+dimensions/frame-count/audio-stream validation. No fault, prefetch or source
+failure was recorded in the transformer reports.
 
 MP4s through frame modulation are byte-identical to the control. Feed-forward
 chunking changes the hash; normalization chunking preserves that chunked output.
-Visual acceptance of the changed output remains pending. These single,
-calibration-interleaved observations establish neither repeatability nor an
-isolated speed gain for each feature. See the matching
+These single, calibration-interleaved observations establish neither
+repeatability nor an isolated speed gain for each feature. See the matching
 [phase measurements](ltx23-video-phases.md#windows-cumulative-model-features).
 
 ### Windows 8-second Leaf
@@ -47,64 +46,79 @@ The dedicated Diffusers runner uses official streamed Leaf offload for the
 transformer and a resident temporally streamed video VAE. No DDO calibration
 profile or standby purge is used.
 
-The selected RC5 observation uses driver 617.42 and records video decode,
-audio decode, saving and transformer cleanup separately. Video decode covers
-only the measured `decode_video` phase; transformer retirement is outside
-denoise. The generated 193-frame MP4 matches the other reviewed Windows
-Leaf output by SHA-256.
+The controller session used DDO and allocator 0.1.0rc6, Torch 2.12.1+cu132,
+Diffusers 0.43.0 and driver 617.42, and records video decode, audio decode,
+saving and transformer cleanup separately. Video decode covers only the
+measured `decode_video` phase; transformer retirement is outside denoise. The
+193-frame MP4 with audio passed validation and is the byte reference for the
+other Windows runtime rows.
 
 ### Windows 8-second One Shot Fast
 
-DDO RC5 resolves `linear/one_shot_fast` to `linear_runtime`. The applied
-named profile selects a 0 GiB resident weight budget. The video VAE uses Leaf
-with temporal streaming. The only standby purge is before the transformer.
-The selected observation records transformer cleanup and video decode separately.
-Its MP4 is byte-identical to the selected Leaf reference. Calibration is excluded
-from the tracked inference total.
+DDO 0.1.0rc6 resolves `linear/one_shot_fast` to `linear_runtime`. One
+three-step calibration produced the named profile, which selects a 0 GiB
+resident weight budget. The video VAE uses Leaf with temporal streaming. The
+only standby purge is before the transformer. The measurement records
+transformer cleanup and video decode separately. Its MP4 is byte-identical to
+the Leaf reference. Calibration is excluded from the tracked inference total.
 
 ### Windows 8-second Low RAM Safe
 
-DDO RC5 resolves `linear/low_ram_safe` to `linear_runtime`. The applied
-named profile selects a 0 GiB resident weight budget. The video VAE uses Leaf
-with temporal streaming. The only standby purge is before the transformer.
+DDO 0.1.0rc6 resolves `linear/low_ram_safe` to `linear_runtime`. One
+three-step calibration produced the named profile, which selects a 0 GiB
+resident weight budget. The video VAE uses Leaf with temporal streaming. The
+only standby purge is before the transformer.
 
-The selected measurement records transformer cleanup and video decode separately.
-Its MP4 is byte-identical to the selected Leaf and One Shot Fast outputs.
+The measurement records transformer cleanup and video decode separately.
+Its MP4 is byte-identical to the Leaf and One Shot Fast outputs.
 Calibration is excluded from the tracked inference total.
 
 ### Windows 8-second VMM Fast
 
-DDO RC5 resolves `vmm/auto` to `vmm_fast_runtime`. The applied transformer
-profile selects a 0.63 GiB resident budget with 1.50 GiB of staging.
-The run used the native VMM text encoder, a resident video VAE and the
-native source dispatcher. The only standby purge was before the transformer.
-The measurement applied a newly calibrated final profile with matching input shapes. This
-default SDPA run is also the Windows VMM Fast attention control.
+DDO 0.1.0rc6 resolves `vmm/auto` to `vmm_fast_runtime`, with allocator
+0.1.0rc6, Torch 2.12.1+cu132, Diffusers 0.43.0 and driver 617.42.
+The applied transformer profile selects a 0.65 GiB resident budget with
+1.50 GiB of staging. The run used the native VMM text encoder, a resident
+video VAE and the native source dispatcher. The only standby purge was before
+the transformer. One three-step calibration produced a final profile, so the
+second calibration was skipped; the measurement applied it with matching input
+shapes.
+
+The [local budget ceiling](../user/runner-controls.md#local-budget-ceiling) was
+on by default, with a 256 MiB reserve. The transformer report records about
+2600 refusals of pool growth above the WDDM budget, after which the pool
+released its own backing first, and no fault, prefetch or source failure.
+The 193-frame MP4 with audio passed validation and is byte-identical to the
+Leaf reference. This default SDPA run is also the Windows VMM Fast attention,
+INT8 and model-feature control.
 
 <a id="windows-native-attention"></a>
 
-### Windows 8-second VMM Fast attention
+### Windows 8-second VMM Fast / cuDNN SDPA and FlashAttention 2
 
 Select `--platform windows --recipe ltx23-video-8s --family attention
 --attention-runtime vmm-fast` with `--case cudnn-sdpa` or `--case flash-attn2`.
-Pass the completed VMM Fast runtime manifest with `--reference-manifest`. See
-the [benchmark reproduction guide](reproduction.md#windows-ltx-video-runtime-series).
+The controller reuses the newest compatible completed VMM Fast runtime session
+as its SDPA reference, or pass one with `--reference-manifest`. See the
+[benchmark reproduction guide](reproduction.md#windows-ltx-video-runtime-series).
 
 The controller retains the native VMM encoder, the resident video VAE with
 CUDA exact-streaming decode, and the standby purge before the transformer.
-The transformer uses the same saved 0.63 GiB resident profile and 1.50 GiB
-staging budget. All runs use NVIDIA driver 617.42. Only eligible video
-self-attention changes. Separate diagnostics confirmed 384 calls to
-`aten::_scaled_dot_product_cudnn_attention` and 384 calls to
-`flash_attn::_flash_attn_forward` with FlashAttention 2.9.1. The timed runs
-had tracing disabled.
+The transformer uses the reference's saved 0.65 GiB resident profile and
+1.50 GiB staging budget, on the same build, driver and local budget ceiling.
+Only eligible video self-attention changes. Separate diagnostics confirmed 384
+`aten::_scaled_dot_product_cudnn_attention` calls with cuDNN, one per video
+layer and step, and 384 `flash_attn::_flash_attn_forward` calls with
+FlashAttention 2.9.1 and zero fallback calls; the timed runs had tracing
+disabled.
 
-The cuDNN and FlashAttention 2 sessions used completed default SDPA references
-with matching recorded execution identities and profiles. Their code/environment
-identities differ from the SDPA/Sol pair now displayed, so their comparison
-with that pair is contextual. Each variant contributed one timed measurement.
-Both variant MP4s passed the frame and audio checks and had different hashes
-from their controls. Visual equivalence remains unverified.
+cuDNN took 281.34 s to denoise and 342.67 s overall, and FlashAttention 2 took
+276.55 s and 337.25 s, versus 327.42 s and 388.46 s for SDPA. The cuDNN run
+recorded about 2600 local budget ceiling refusals, like the SDPA control, and
+no fault failure. For each method the diagnostic and measurement MP4s were
+byte-identical and passed the frame and audio checks. Both differ from SDPA:
+cuDNN by PSNR Y 40.55 dB and SSIM Y 0.978, FlashAttention 2 by 36.69 dB and
+0.964.
 
 <a id="windows-sol-attention"></a>
 
@@ -115,11 +129,12 @@ Select `--platform windows --recipe ltx23-video-8s --family attention
 compatible SDPA control or calibrates and measures one before the Sol diagnostic
 and measurement. Calibration and the operator diagnostic are outside timed inference.
 
-This Windows RC5 pair used driver 617.42, Torch 2.12.1+cu132, Diffusers 0.41.0,
-FlashAttention 2.9.1 and triton-windows 3.7.1.post27. Both runs applied the same
-final 0.63 GiB transformer profile, native encoder, source dispatcher, 1.50 GiB
-staging, resident VAE and CUDA exact-streaming decode. Standby purge ran only
-before the transformer. Other model features remained disabled.
+This Windows pair used DDO 0.1.0rc6, allocator 0.1.0rc6, driver
+617.42, Torch 2.12.1+cu132, Diffusers 0.43.0, FlashAttention 2.9.1 and
+triton-windows 3.7.1.post27, with the local budget ceiling on. Both runs applied
+the same final 0.65 GiB transformer profile, native encoder, source dispatcher,
+1.50 GiB staging, resident VAE and CUDA exact-streaming decode. Standby purge
+ran only before the transformer. Other model features remained disabled.
 
 Sol source revision `781e8341fb3b29d3aea5d50265772e9619340b66` uses external
 FlashAttention 2 in video layer 0 and Triton Sol in layers 1–47, with `diag`
@@ -129,12 +144,13 @@ calls and 376 Sol dispatch annotations, with zero video fallback. The Sol
 annotation identifies dispatch, rather than a separately named device kernel.
 Tracing was disabled in the measured runs.
 
-SDPA took 321.35 s to denoise and 384.23 s overall; Sol took 211.65 s and
-273.37 s. Both peaked at 8.00 GiB absolute GPU usage. Peak RSS was 33.08 GiB
-and 33.06 GiB respectively. The Sol diagnostic and measurement MP4s were
-byte-identical and differed from SDPA. All passed 1280×704/193-frame and
-finite-audio validation. The user accepted Sol visual quality. This approximate
-attention result is one measured workload, not bitwise or general quality equivalence.
+SDPA took 327.42 s to denoise and 388.46 s overall; Sol took 220.34 s and
+281.74 s. Absolute GPU peaks were 7.76 GiB and 7.75 GiB, and peak RSS
+33.01 GiB and 33.02 GiB respectively. The Sol diagnostic and measurement MP4s
+were byte-identical and differ from SDPA (PSNR Y 23.73 dB, SSIM Y 0.727). All passed
+1280×704/193-frame and finite-audio validation. The user accepted Sol visual
+quality. This approximate attention result is one measured workload, not
+bitwise or general quality equivalence.
 
 ## Workload and measurement scope
 
@@ -145,10 +161,11 @@ Component routes and standby purge policies are specified per scenario.
 
 Checkpoint: `OzzyGT/LTX-2.3-Distilled-1.1`, BF16 snapshot
 `f070fb11c2af41e90ad9012d1f495b5131753a4d`. Official Diffusers 0.41.0
-in these comparisons. Feed-forward and normalization chunking,
+in these comparisons, except the Windows VMM Fast BF16 and INT8 rows, which
+use Diffusers 0.43.0. Feed-forward and normalization chunking,
 phase modulation, compact timesteps, inplace residuals, RoPE reuse and fusion,
 and compilation are disabled. No LoRAs are used. Input audio conditioning
-is enabled. The separate FP8 workload has its own measurement settings.
+is enabled.
 
 Text encoder, connectors, conditioning preparation, transformer load/prepare,
 attachment and denoise are separately monitored `steps`. The text-encoder
@@ -157,8 +174,7 @@ The denoise row is `steps[name=denoise]`; it is not a sum of completed
 per-step GPU kernels.
 
 Video VAE, audio VAE and vocoder are separate decode stages where the report
-provides them. Older FP8 precision-pair reports expose `decode_and_save`
-only: that aggregate includes more than video VAE execution. Temporal GPU
+provides them. Temporal GPU
 streaming uses CPU latent storage/stitching; it is not spatial VAE tiling.
 
 All displayed phase rows are existing observations, not new runs or inferred
@@ -513,123 +529,62 @@ self-attention via `--video-self-attention cudnn-only` or
 the targeted attention. Other attention paths retained the default backend.
 All MP4s passed the resolution, frame-count and audio checks.
 
-## FP8 weight-only — 8-second workload
+<a id="int8-windows"></a>
 
-<a id="fp8-windows"></a>
+## Windows / VMM Fast / INT8 transformer
 
-### Windows / VMM Fast / FP8 weight-only
+The three INT8 cases use the same 1280×704, eight-second, 193-frame, 24 fps,
+eight-step, seed 43 guitar image, conditioned audio and prompt as the
+[Windows VMM Fast BF16 row](#windows-8-second-vmm-fast), on the same build:
+DDO 0.1.0rc6, allocator 0.1.0rc6, Torch 2.12.1+cu132, Diffusers
+0.43.0, triton-windows 3.7.1.post27, FlashAttention 2.9.1 and driver 617.42,
+with the local budget ceiling on. Native encoder, resident CUDA exact-streaming
+VAE, source dispatcher, 1.50 GiB staging and the standby purge before the
+transformer are preserved. Model features, compilation and reclaim are off.
 
-This uses the same original BF16 auxiliary checkpoint, guitar image, conditioned
-audio and prompt as the [Windows BF16 VMM Fast row](#windows-8-second-vmm-fast):
-1280x704, eight seconds, 193 frames, 24 fps, eight steps and seed 43. The saved
-transformer is TorchAO per-row E4M3 weight-only with logical BF16 backend math,
-not native FP8 GEMM. SDPA, native encoder and resident CUDA exact-streaming VAE
-are preserved. Model features, compilation, conversion reuse and reclaim are
-disabled. Only the standby purge before transformer is enabled.
+The transformer checkpoint was converted once from the BF16 snapshot with
+`scripts/ltx2_video/convert_int8_transformer.py`. In each of the 48 blocks, the
+query, key, value and output projections of the six attention modules and the
+two linears of the video and audio feed-forward networks are INT8: 1344
+linears in total. Weights and activations are quantized to INT8 after a
+group-256 Hadamard rotation, with one float32 scale per output channel and 128
+input columns; Triton kernels compute the product. Gates, modulation, input and
+output projections, normalization and the auxiliary components stay BF16. The
+controller hashes the converted shards, the conversion record and the kernel
+sources before timing and verifies them again after each stage.
 
-Use the benchmark controller with `--platform windows --recipe ltx23-video-8s
---family precision --case fp8-weight-only --checkpoint <original-bf16-snapshot>
---fp8-model-path elismasilva/ltx2.3_video_fp8_distilled_transformer`. The root must contain the saved `transformer`
-config, index and shards; this recipe performs no conversion. The controller
-hashes the payload before timing and calibrates a separate FP8 profile.
+The measured payload is the one published as
+`elismasilva/ltx2.3_int8_convrot256_g128`. Select `--platform windows --recipe
+ltx23-video-8s --family precision` with `--case int8-g128`,
+`--case int8-g128-flash-attn2` or `--case int8-g128-sol-attn`; the controller
+uses that repository unless `--int8-checkpoint` selects another root. Each case runs one
+measurement stage: the VMM Fast measurement command without `--ddo-profile`,
+with `--int8-transformer` and the selected self-attention. The INT8 transformer
+runs at the structural VMM floor, 0.65 GiB of resident capacity, without a
+calibrated profile; the controller verifies that no profile and no FP8 route
+were applied. The first run on a machine also tunes the Triton kernels for each
+weight shape and caches the result on disk; the measured runs reused that cache.
 
-The installed Windows DDO candidate was 0.1.0rc5+fp8floor.win1, preserving the
-existing automatic native-library discovery fix and adding only the Python
-component-floor correction. Allocator 0.1.0rc5, Torch 2.12.1+cu132, TorchAO
-0.18.0, Diffusers 0.41.0 and NVIDIA driver 617.42 were used on the RTX 3060 Ti.
-The native DLL was unchanged. BF16 uses the earlier base RC5 measurement;
-package/source identities differ, so this is a comparison of recorded complete
-configurations rather than an isolated causal precision experiment.
-After acceptance, a local RC5 wheel retained all 24 tested Python files byte
-for byte and changed only distribution metadata. The temporary candidate name
-identifies the measured run; it is not an additional runtime requirement.
+| Case | Denoise (s) | Tracked total (s) | Change vs BF16, same attention (denoise / total) |
+| --- | ---: | ---: | ---: |
+| INT8 / default SDPA | 267.49 | 326.75 | −18.3% / −15.9% |
+| INT8 / FlashAttention 2 | 216.57 | 275.04 | −21.7% / −18.4% |
+| INT8 / Sol-Attn (sparse) | 160.14 | 219.38 | −27.3% / −22.1% |
 
-One three-step calibration finalized at 806 MiB: two 370 MiB execution slots,
-2 MiB persistent root capacity and 64 MiB arena headroom. `decision=floor`,
-`reason=no_headroom` and `fit_class=does_not_fit` describe desired capacity
-headroom, not a failed inference. The second calibration was skipped. The
-eight-step measurement applied the final profile with matching shapes.
-Staging was 1.5 GiB, source cache/registration 24.625 GiB each, and the native
-encoder ceiling was 4 GiB. These are component limits, not a total VRAM cap.
+Peak process RSS was 27.14 GiB to 27.16 GiB versus 33.01 GiB to 33.02 GiB for
+BF16, and absolute GPU peaks 7.75 GiB to 7.76 GiB in all six runs. Transformer
+attachment took about 5 s versus about 11 s for BF16. The transformer reports
+record 2681 prefetch hits, no fault, prefetch or source failure, and about 1355
+local budget ceiling refusals, about half the BF16 count. The FlashAttention 2
+and Sol cases confirmed every video self-attention layer on the requested
+kernel with zero fallback calls; Sol uses FlashAttention 2 in block 0 and Sol in
+blocks 1–47, as in BF16.
 
-Denoise was 330.27 s, decode/save 24.34 s and tracked total 424.02 s. Peak
-sampled absolute GPU usage was 8.00 GiB and peak RSS 28.82 GiB. Relative to the
-original precision-pair BF16 reference (328.53 s denoise, 390.85 s total and
-33.02 GiB peak RSS), total was 8.5% longer, denoise 0.5% longer and RSS 12.7%
-lower. These percentages do not use the newer Windows runtime control
-(321.35 s denoise, 384.23 s total and 33.08 GiB peak RSS).
-Transformer load/preparation plus attachment were 40.89 s versus 7.87 s;
-no isolated conversion or kernel cost was measured. Final reported native
-fault/admission/backing/source and pool failures and quarantine bytes were
-zero; the dispatcher was active. Successful cleanup does not prove zero final
-driver usage after process exit. Video metadata and finite audio checks passed,
-and the user accepted the visual quality. This is selected workload acceptance.
-
-<a id="fp8-linux"></a>
-
-### Linux / VMM Fast / FP8 weight-only
-
-The RC5 recipe uses the same 1280x704, eight-second, 193-frame, 24 fps,
-eight-step, seed 43 guitar image and conditioned audio workload as the
-[Linux VMM Fast BF16 row](ltx23-video.md#linux-bf16).
-Default video SDPA, native encoder and resident CUDA exact-streaming VAE
-routes are preserved. Chunking, phase modulation, compact timesteps, inplace
-residuals, rotary reuse/fusion, compilation and reclaim are disabled.
-There is no Linux standby purge.
-
-Select `--platform linux --recipe ltx23-video-8s --family precision
---case fp8-weight-only --checkpoint /path/to/original-bf16-snapshot
---fp8-model-path elismasilva/ltx2.3_video_fp8_distilled_transformer` in the benchmark controller.
-The converted root must contain `transformer/config.json`, its safetensors
-index and shards. The auxiliary BF16 source stays in `--checkpoint`.
-The controller hashes the saved shards before timing and records TorchAO,
-environment and native-library identity. No conversion is performed.
-
-The FP8 transformer receives its own named VMM capacity profile: up to two
-three-step calibrations followed by one eight-step measurement. A final first
-calibration skips the second. It does not reuse the BF16 residency budget.
-Calibration is excluded from inference time. Staging remains 1.5 GiB, native
-encoder ceiling 4 GiB and source cache/registration ceilings 24.625 GiB each;
-these component budgets are not a total VRAM limit. The source dispatcher stays
-enabled. No FP8 Linear compilation, conversion reuse or cache-trim experiment
-is added.
-
-Saved TorchAO per-row E4M3 weight-only retains logical BF16 backend math;
-it does not establish native FP8 GEMM. Media validity and visual quality must
-be checked independently. FP8 output need not be byte-identical to BF16.
-The measured environment used DDO 0.1.0rc5+fp8floor.2, allocator 0.1.0rc5,
-Torch 2.12.1+cu132, TorchAO 0.18.0, Diffusers 0.41.0 and NVIDIA driver
-615.71.09 on the RTX 3060 Ti. The DDO candidate corrects Python component-layout
-floor sizing; the native arena/backing implementation and binary are unchanged.
-Automatic FP8 calibration requires that correction; do not assume the unpatched
-RC5 package contains it. The final package integration remains pending.
-
-One three-step calibration produced a final floor profile of 806 MiB
-(0.7871 GiB): 740 MiB of execution slots, 2 MiB persistent root capacity and
-64 MiB arena headroom. Its decision was `floor`, reason `no_headroom`, with
-`fit_class=does_not_fit`; this denotes insufficient desired headroom, not a
-failed inference. The second calibration was skipped. The full measurement
-applied that profile with a matching input shape and completed all eight steps.
-The BF16 comparison uses its separately calibrated approximately 0.629 GiB budget.
-
-Measured denoise was 289.78 s, decode/save 21.89 s and tracked total 357.04 s.
-Transformer load/prepare took 17.31 s and attachment 7.80 s, versus 1.03 s and
-2.94 s in the main BF16 control. These phase timings identify extra setup
-cost; they do not isolate conversion or kernel costs. Peak process RSS was
-27.27 GiB versus 33.07 GiB for BF16. The 7.68 GiB absolute GPU peak was close
-to BF16's 7.69 GiB.
-
-The calibration and measurement logs contain 2057 and 7207 Driver refusals,
-respectively, each paired with a successful allocation recovery notice and
-no traceback. No final native fault, admission, execution-backing or source-read
-failure was reported; quarantined pool bytes were zero. Recovery counts alone
-do not explain the timing difference.
-
-The controller verified artifact/profile hashes, actual FP8 configuration,
-dispatcher activation and a 193-frame 1280×704 MP4 with audio. Decoded audio
-was finite, stereo and 48 kHz. This is selected workload acceptance of the
-floor correction and FP8 path, not general allocator or quantization support.
-Visual quality remains unconfirmed.
+Each MP4 passed the 1280×704, 193-frame and finite-audio checks and is
+byte-identical to an earlier direct run of the same configuration, so the
+output is deterministic. Quality against BF16 is shown in the
+[output quality table](ltx23-video.md#output-quality). Each case contributed
+one timed measurement.
 
 ## Residual CPU source detachment
 

@@ -91,3 +91,32 @@ def test_int8_transformer_is_hidden_on_the_linear_entry(monkeypatch, converted):
     linear = importlib.import_module("scripts.ltx2_video.run_dynamic_modular_distilled")
     with pytest.raises(SystemExit):
         linear.parse_args(["--int8-transformer", str(converted)])
+
+
+def test_int8_transformer_accepts_the_hub_repository_without_downloading_at_parse(runner):
+    from scripts.helpers.model_sources import LTX_VIDEO_INT8
+
+    assert runner.parse_args(["--int8-transformer"]).int8_transformer == LTX_VIDEO_INT8
+    args = runner.parse_args(["--int8-transformer", "someone/other-int8"])
+    assert args.int8_transformer == "someone/other-int8"
+    assert runner.describe_plan(args)["int8_transformer"] == "someone/other-int8"
+    with pytest.raises(SystemExit):
+        runner.parse_args(["--int8-transformer", "missing-folder"])
+
+
+def test_int8_transformer_hub_id_resolves_to_a_converted_snapshot_before_loading(runner, converted, monkeypatch):
+    import scripts.helpers.model_sources as sources
+
+    seen = []
+
+    def snapshot(source, *, local_files_only=False):
+        seen.append((source, local_files_only))
+        return converted
+
+    monkeypatch.setattr(sources, "resolve_model_source", snapshot)
+    args = runner.parse_args(["--int8-transformer", "--local-files-only"])
+    # `run` resolves the Hub ID first; stop at the first heavy import that follows.
+    monkeypatch.setitem(sys.modules, "torch", None)
+    with pytest.raises(ImportError):
+        runner.run(args)
+    assert seen == [(sources.LTX_VIDEO_INT8, True)] and args.int8_transformer == converted

@@ -49,9 +49,11 @@ def parse_args(argv=None, *, entrypoint="vmm"):
     parser.add_argument("--model-path", help="Transformer override; auxiliary weights still use --distilled-model.")
     parser.add_argument("--transformer-fp8-weight-only", action="store_true",
                         help="Saved TorchAO FP8 component; defaults to elismasilva/ltx2.3_video_fp8_distilled_transformer.")
-    parser.add_argument("--int8-transformer", type=Path, metavar="ROOT",
-                        help="Experimental: load the transformer from ROOT/transformer, converted locally with "
-                             "scripts/ltx2_video/convert_int8_transformer.py; kernels.int8_quant builds the block "
+    parser.add_argument("--int8-transformer", nargs="?", const="elismasilva/ltx2.3_int8_convrot256_g128",
+                        metavar="ROOT_OR_HUB_ID",
+                        help="Experimental: load the transformer from ROOT/transformer, a Hub repository with that "
+                             "layout (default without a value: elismasilva/ltx2.3_int8_convrot256_g128) or a folder "
+                             "converted with scripts/ltx2_video/convert_int8_transformer.py; kernels.int8_quant builds the block "
                              "attention and feed-forward linears as group-128 INT8 layers on its Triton kernels "
                              "(native vmm/auto only; runs at its structural floor, without a VMM profile). "
                              "Approximate: changes the output.")
@@ -228,9 +230,16 @@ def parse_args(argv=None, *, entrypoint="vmm"):
             parser.error("--int8-transformer runs its own Triton kernels; regional compilation is excluded.")
         if args.lora:
             parser.error("--int8-transformer has no LoRA support: adapters cannot attach to INT8 linears.")
-        if not (args.int8_transformer / "transformer" / "int8_quantization.json").is_file():
-            parser.error(f"{args.int8_transformer} has no transformer/int8_quantization.json; convert it first "
-                         "(scripts/ltx2_video/convert_int8_transformer.py).")
+        import re
+        from scripts.helpers.model_sources import source_argument
+        args.int8_transformer = source_argument(args.int8_transformer)
+        if Path(args.int8_transformer).is_dir():
+            args.int8_transformer = Path(args.int8_transformer)
+            if not (args.int8_transformer / "transformer" / "int8_quantization.json").is_file():
+                parser.error(f"{args.int8_transformer} has no transformer/int8_quantization.json; convert it first "
+                             "(scripts/ltx2_video/convert_int8_transformer.py).")
+        elif not re.fullmatch(r"[\w.-]+/[\w.-]+", args.int8_transformer):
+            parser.error(f"--int8-transformer {args.int8_transformer} is neither a folder nor a Hub repository ID.")
     if args.use_audio_condition and not args.audio:
         parser.error("--use-audio-condition requires --audio pointing to an input file.")
     if args.external_qk_rope_library:
@@ -482,6 +491,12 @@ def run(args, transformer_observer=None):
     if args.transformer_fp8_weight_only:
         from scripts.helpers.model_sources import resolve_model_source
         args.model_path = str(resolve_model_source(args.model_path, local_files_only=args.local_files_only))
+    if args.int8_transformer is not None and not isinstance(args.int8_transformer, Path):
+        # A Hub ID: download (or reuse from the Hugging Face cache) before any measured phase.
+        from scripts.helpers.model_sources import resolve_model_source
+        args.int8_transformer = resolve_model_source(args.int8_transformer, local_files_only=args.local_files_only)
+        if not (args.int8_transformer / "transformer" / "int8_quantization.json").is_file():
+            raise ValueError(f"{args.int8_transformer} has no transformer/int8_quantization.json.")
     import torch
     from diffusers import ModularPipelineBlocks
     from diffusers.pipelines.ltx2.utils import DISTILLED_SIGMA_VALUES

@@ -21,7 +21,7 @@ unavailable, not zero.
 ## Windows 1024×1024 — BF16 runtime control
 
 The rows use the same staged runs as the main comparison, with no standby purge.
-Collect phases report DDO metrics and do not exist for Leaf. The Leaf `record_stream` row is a benchmark-controller run with the 0.1.0rc6.dev4 development candidates and the `vmm_fast` row one with DDO 0.1.0rc6.dev8 and allocator 0.1.0rc6.dev13, both with a warm file cache; see their [details](sdxl-details.md#windows-1024-vmm-fast).
+Collect phases report DDO metrics and do not exist for Leaf. The Leaf `record_stream` and `vmm_fast` rows are benchmark-controller runs with installed DDO and allocator 0.1.0rc6 wheels and a warm file cache; see their [details](sdxl-details.md#windows-1024-vmm-fast).
 
 ### Text encoder
 

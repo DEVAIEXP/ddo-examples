@@ -43,8 +43,8 @@ decode-and-save timings are never substituted for a phase measurement.
 
 For the separate cumulative optimization series on VMM Fast BF16/default SDPA,
 see [model-feature observations](model-features.md#windows-observations).
-Those measurements use their own no-feature control and do not replace this
-runtime comparison.
+That series reuses the `vmm_fast` row below as its no-feature control and does
+not replace this runtime comparison.
 
 LTX 2.3 Distilled BF16, 1280×704, 193 frames at 24 fps, 8 denoising steps,
 seed 43, and guitar image and audio conditioning. The RTX 3060 Ti 8 GiB runs
@@ -53,43 +53,49 @@ Chunking, RoPE reuse and fused RoPE, phase modulation, compact timesteps,
 in-place residuals and compilation were disabled. All four runs used
 `exact-streaming` video decode on CUDA.
 
+All four rows were measured with DDO 0.1.0rc6, allocator 0.1.0rc6, Torch
+2.12.1+cu132 and Diffusers 0.43.0. On `vmm_fast`, DDO keeps new native GPU
+memory below the Windows
+[local budget ceiling](../user/runner-controls.md#local-budget-ceiling) by
+default; the Leaf and linear runtimes have no such ceiling.
+
 #### Full run
 
 | Preset | Transformer runtime | Text encoder route | Video VAE route | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | --- | ---: | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | Official Leaf hooks | Leaf | Resident | 421.12 | 8.00 | 41.34 |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | `linear_runtime` | Leaf | Leaf | 403.49&nbsp;🟢&nbsp;↓ | 8.00 | 50.35&nbsp;🔴&nbsp;↑ |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | `linear_runtime` | Leaf | Leaf | 482.05&nbsp;🔴&nbsp;↑ | 8.00 | 42.36&nbsp;🔴&nbsp;↑ |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | `vmm_fast_runtime` | Native VMM | Resident | 384.23&nbsp;🟢&nbsp;↓ | 8.00 | 33.08&nbsp;🟢&nbsp;↓ |
+| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | Official Leaf hooks | Leaf | Resident | 419.42 | 8.00 | 41.31 |
+| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | `linear_runtime` | Leaf | Leaf | 404.31&nbsp;🟢&nbsp;↓ | 8.00 | 50.27&nbsp;🔴&nbsp;↑ |
+| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | `linear_runtime` | Leaf | Leaf | 460.31&nbsp;🔴&nbsp;↑ | 8.00 | 42.32&nbsp;🔴&nbsp;↑ |
+| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | `vmm_fast_runtime` | Native VMM | Resident | 388.46&nbsp;🟢&nbsp;↓ | 7.76&nbsp;🟢&nbsp;↓ | 33.01&nbsp;🟢&nbsp;↓ |
 
 #### Denoising
 
 | Preset | Latency (s) | Average (s/step) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 363.33 | 45.42 | 8.00 | 41.34 |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 335.02&nbsp;🟢&nbsp;↓ | 41.88&nbsp;🟢&nbsp;↓ | 8.00 | 50.35&nbsp;🔴&nbsp;↑ |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 419.30&nbsp;🔴&nbsp;↑ | 52.41&nbsp;🔴&nbsp;↑ | 8.00 | 42.36&nbsp;🔴&nbsp;↑ |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 321.35&nbsp;🟢&nbsp;↓ | 40.17&nbsp;🟢&nbsp;↓ | 8.00 | 33.08&nbsp;🟢&nbsp;↓ |
+| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 364.72 | 45.59 | 8.00 | 41.31 |
+| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 337.33&nbsp;🟢&nbsp;↓ | 42.17&nbsp;🟢&nbsp;↓ | 8.00 | 50.27&nbsp;🔴&nbsp;↑ |
+| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 401.50&nbsp;🔴&nbsp;↑ | 50.19&nbsp;🔴&nbsp;↑ | 8.00 | 42.32&nbsp;🔴&nbsp;↑ |
+| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 327.42&nbsp;🟢&nbsp;↓ | 40.93&nbsp;🟢&nbsp;↓ | 7.76&nbsp;🟢&nbsp;↓ | 33.01&nbsp;🟢&nbsp;↓ |
 
 #### Video VAE decode
 
 | Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 19.12 | 6.53 | 15.07 |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 19.23&nbsp;🔴&nbsp;↑ | 6.57&nbsp;🔴&nbsp;↑ | 42.42&nbsp;🔴&nbsp;↑ |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 18.87&nbsp;🟢&nbsp;↓ | 6.55&nbsp;🔴&nbsp;↑ | 15.58&nbsp;🔴&nbsp;↑ |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 18.79&nbsp;🟢&nbsp;↓ | 7.62&nbsp;🔴&nbsp;↑ | 15.58&nbsp;🔴&nbsp;↑ |
+| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 18.95 | 6.53 | 15.22 |
+| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 19.10&nbsp;🔴&nbsp;↑ | 6.53 | 42.67&nbsp;🔴&nbsp;↑ |
+| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 18.83&nbsp;🟢&nbsp;↓ | 6.53 | 15.87&nbsp;🔴&nbsp;↑ |
+| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 18.43&nbsp;🟢&nbsp;↓ | 6.78&nbsp;🔴&nbsp;↑ | 15.58&nbsp;🔴&nbsp;↑ |
 
 Leaf, One Shot Fast and Low RAM Safe exclude transformer cleanup from
-denoise (0.19 s, 0.20 s and 0.20 s respectively). All three record video
+denoise (0.19 s, 0.20 s and 0.19 s respectively). All four rows record video
 decode separately from loading, cleanup, audio decode and saving.
 
 Official Leaf ran without a standby purge. The DDO runs used a purge before the
-transformer. The Leaf reference was measured in a separate post-reboot session;
-One Shot Fast and Low RAM Safe each use a separate observation.
-The separately measured `vmm_fast` row is the default SDPA control for the
-Windows VMM Fast attention comparison. Output hashes and comparison scope are
-recorded in the measurement details.
+transformer. Each row is a separate controller session on the same build and
+driver; One Shot Fast and Low RAM Safe calibrated their profiles first, outside
+the timed run. All four MP4s are byte-identical. The `vmm_fast` row is also the
+default SDPA control for the Windows VMM Fast attention, INT8 and model-feature
+comparisons.
 
 See [phase measurements](ltx23-video-phases.md#windows-bf16) for this workload.
 
@@ -97,45 +103,44 @@ See [phase measurements](ltx23-video-phases.md#windows-bf16) for this workload.
 
 ### Transformer self-attention on VMM Fast
 
-All four runs use the same 8-second workload. Default SDPA uses the VMM Fast
-row from the runtime table. Sol shares its freshly calibrated profile and
-environment with that control. The cuDNN and FlashAttention 2 measurements
-use the same nominal budget from earlier sessions with different recorded
-code/environment identities; their comparison is contextual. Separate
-diagnostics verified backend dispatch outside the timed measurements.
+All four runs use the same 8-second workload, build and saved transformer
+profile. Default SDPA is the VMM Fast row from the runtime table; the cuDNN,
+FlashAttention 2 and Sol sessions reuse it as their verified reference.
+Separate diagnostics verified backend dispatch outside the timed measurements.
 
 #### Full run
 
 | Self-attention method | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 384.23 | 8.00 | 33.08 |
-| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 334.92&nbsp;🟢&nbsp;↓ | 8.00 | 33.03&nbsp;🟢&nbsp;↓ |
-| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 337.02&nbsp;🟢&nbsp;↓ | 8.00 | 33.13&nbsp;🔴&nbsp;↑ |
-| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 273.37&nbsp;🟢&nbsp;↓ | 8.00 | 33.06&nbsp;🟢&nbsp;↓ |
+| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 388.46 | 7.76 | 33.01 |
+| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 342.67&nbsp;🟢&nbsp;↓ | 7.75&nbsp;🟢&nbsp;↓ | 33.01 |
+| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 337.25&nbsp;🟢&nbsp;↓ | 7.75&nbsp;🟢&nbsp;↓ | 33.01 |
+| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 281.74&nbsp;🟢&nbsp;↓ | 7.75&nbsp;🟢&nbsp;↓ | 33.02&nbsp;🔴&nbsp;↑ |
 
 #### Denoising
 
 | Self-attention method | Latency (s) | Average (s/step) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 321.35 | 40.17 | 8.00 | 33.08 |
-| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 273.46&nbsp;🟢&nbsp;↓ | 34.18&nbsp;🟢&nbsp;↓ | 8.00 | 33.03&nbsp;🟢&nbsp;↓ |
-| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 274.68&nbsp;🟢&nbsp;↓ | 34.34&nbsp;🟢&nbsp;↓ | 8.00 | 33.13&nbsp;🔴&nbsp;↑ |
-| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 211.65&nbsp;🟢&nbsp;↓ | 26.46&nbsp;🟢&nbsp;↓ | 8.00 | 33.06&nbsp;🟢&nbsp;↓ |
+| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 327.42 | 40.93 | 7.76 | 33.01 |
+| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 281.34&nbsp;🟢&nbsp;↓ | 35.17&nbsp;🟢&nbsp;↓ | 7.75&nbsp;🟢&nbsp;↓ | 33.01 |
+| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 276.55&nbsp;🟢&nbsp;↓ | 34.57&nbsp;🟢&nbsp;↓ | 7.75&nbsp;🟢&nbsp;↓ | 33.01 |
+| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 220.34&nbsp;🟢&nbsp;↓ | 27.54&nbsp;🟢&nbsp;↓ | 7.75&nbsp;🟢&nbsp;↓ | 33.02&nbsp;🔴&nbsp;↑ |
 
 #### Video VAE decode
 
 | Self-attention method | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 18.79 | 7.62 | 15.58 |
-| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 18.94&nbsp;🔴&nbsp;↑ | 7.62 | 15.84&nbsp;🔴&nbsp;↑ |
-| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 18.95&nbsp;🔴&nbsp;↑ | 7.62 | 15.88&nbsp;🔴&nbsp;↑ |
-| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 18.66&nbsp;🟢&nbsp;↓ | 7.62 | 16.03&nbsp;🔴&nbsp;↑ |
+| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 18.43 | 6.78 | 15.58 |
+| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 18.48&nbsp;🔴&nbsp;↑ | 6.74&nbsp;🟢&nbsp;↓ | 15.54&nbsp;🟢&nbsp;↓ |
+| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 18.50&nbsp;🔴&nbsp;↑ | 6.74&nbsp;🟢&nbsp;↓ | 15.43&nbsp;🟢&nbsp;↓ |
+| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 18.44&nbsp;🔴&nbsp;↑ | 6.74&nbsp;🟢&nbsp;↓ | 15.62&nbsp;🔴&nbsp;↑ |
 
-In one timed run per case, Sol reduced denoise time by 34.1% and tracked total
-by 28.9% against its matched SDPA control. Sol is approximate, and its MP4
-differs from SDPA; the user accepted its visual quality. The cuDNN and
-FlashAttention 2 totals differed by 2.10 s, with different MP4 hashes from
-their SDPA reference. See the [Sol phase measurements](ltx23-video-phases.md#windows-sol-attention).
+In one timed run per case, cuDNN SDPA reduced denoise time by 14.1% and
+tracked total by 11.8%, FlashAttention 2 by 15.5% and 13.2%, and Sol by 32.7%
+and 27.5%. cuDNN and FlashAttention 2 are exact attention with different MP4
+hashes from SDPA. Sol is approximate,
+and its MP4 differs from SDPA; the user accepted its visual quality. See the
+[attention phase measurements](ltx23-video-phases.md#windows-sol-attention).
 
 <a id="linux-bf16"></a>
 
@@ -348,73 +353,94 @@ and timing repeatability remain unassessed.
 
 See [phase measurements](ltx23-video-phases.md#wsl-bf16) for this workload.
 
-<a id="saved-fp8-weight-only-separate-precision-pairs"></a>
-<a id="saved-fp8"></a>
+<a id="windows-int8"></a>
 
-## FP8 weight-only — 8-second workload
+## Windows — INT8 transformer, 8-second workload
 
-Use the same eight-second SDPA recipe and component routes as the platform's
-VMM Fast BF16 runtime row above. Only the transformer uses a supported saved
-TorchAO FP8 weight-only payload; auxiliary components remain BF16. Model
-optimizations and compilation are disabled. Each precision calibrates its own
-capacity profile; this compares complete profiled configurations, not a fixed
-resident-budget precision microbenchmark.
+Same eight-second recipe, component routes and build as the Windows VMM Fast
+BF16 rows above. Only the transformer changes: its 1344 attention and
+feed-forward linears use the experimental
+[INT8 W8A8 kernels](../user/kernels.md#int8-linears-for-minimax-h3-and-ltx-video)
+(group-256 Hadamard rotation, one scale per 128 input columns), loaded from a
+checkpoint converted once before the run. Gates, modulation and the input and
+output projections stay BF16, as do the auxiliary components. The INT8
+transformer runs at the structural VMM floor without a capacity profile.
 
-Arrows compare against each platform's VMM Fast BF16 runtime row above.
-The Windows percentage changes below retain the original precision-pair BF16
-reference: 328.53 s denoise, 390.85 s tracked total and 33.02 GiB peak RSS.
-The newer Windows runtime control is 321.35 s, 384.23 s and 33.08 GiB;
-it is not the reference used to calculate those percentages. Linux retains
-the same BF16 control for both comparisons. Windows FP8 uses DDO
-0.1.0rc5+fp8floor.win1 and Linux uses 0.1.0rc5+fp8floor.2; the BF16 rows use
-base RC5. Native allocator binaries are unchanged on each platform. These are
-separately recorded configurations, not a matched package-only comparison.
-See the [Windows scope](ltx23-video-details.md#fp8-windows) and
-[Linux scope](ltx23-video-details.md#fp8-linux).
+Each INT8 row compares with the BF16 row of the same self-attention method,
+directly above it; arrows follow that pairing. All six runs used the WDDM local
+budget ceiling. See the [INT8 measurement details](ltx23-video-details.md#int8-windows).
 
 #### Full run
 
-| Preset | Transformer runtime | Text encoder route | Video VAE route | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
-| --- | ---: | --- | ---: | ---: | ---: | ---: |
-| [Windows / FP8 weight-only](ltx23-video-details.md#fp8-windows) | `vmm_fast_runtime` | Native VMM | Resident | 424.02&nbsp;🔴&nbsp;↑ | 8.00 | 28.82&nbsp;🟢&nbsp;↓ |
-| [Linux / FP8 weight-only](ltx23-video-details.md#fp8-linux) | `vmm_fast_runtime` | Native VMM | Resident | 357.04&nbsp;🔴&nbsp;↑ | 7.68&nbsp;🟢&nbsp;↓ | 27.27&nbsp;🟢&nbsp;↓ |
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [BF16 / default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 388.46 | 7.76 | 33.01 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-windows) | 326.75&nbsp;🟢&nbsp;↓ | 7.75&nbsp;🟢&nbsp;↓ | 27.14&nbsp;🟢&nbsp;↓ |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#windows-native-attention) (reference) | 337.25 | 7.75 | 33.01 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-windows) | 275.04&nbsp;🟢&nbsp;↓ | 7.76&nbsp;🔴&nbsp;↑ | 27.16&nbsp;🟢&nbsp;↓ |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) (reference) | 281.74 | 7.75 | 33.02 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-windows) | 219.38&nbsp;🟢&nbsp;↓ | 7.75 | 27.16&nbsp;🟢&nbsp;↓ |
 
 #### Denoising
 
-| Preset | Latency (s) | Average (s/step) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| Transformer / self-attention | Latency (s) | Average (s/step) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: | ---: |
-| [Windows / FP8 weight-only](ltx23-video-details.md#fp8-windows) | 330.27&nbsp;🔴&nbsp;↑ | 41.28&nbsp;🔴&nbsp;↑ | 8.00 | 28.82 |
-| [Linux / FP8 weight-only](ltx23-video-details.md#fp8-linux) | 289.78&nbsp;🔴&nbsp;↑ | 36.22&nbsp;🔴&nbsp;↑ | 7.68&nbsp;🟢&nbsp;↓ | 27.27&nbsp;🟢&nbsp;↓ |
+| [BF16 / default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 327.42 | 40.93 | 7.76 | 33.01 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-windows) | 267.49&nbsp;🟢&nbsp;↓ | 33.44&nbsp;🟢&nbsp;↓ | 7.75&nbsp;🟢&nbsp;↓ | 27.14&nbsp;🟢&nbsp;↓ |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#windows-native-attention) (reference) | 276.55 | 34.57 | 7.75 | 33.01 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-windows) | 216.57&nbsp;🟢&nbsp;↓ | 27.07&nbsp;🟢&nbsp;↓ | 7.76&nbsp;🔴&nbsp;↑ | 27.16&nbsp;🟢&nbsp;↓ |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) (reference) | 220.34 | 27.54 | 7.75 | 33.02 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-windows) | 160.14&nbsp;🟢&nbsp;↓ | 20.02&nbsp;🟢&nbsp;↓ | 7.75 | 27.16&nbsp;🟢&nbsp;↓ |
 
 #### Video VAE decode
 
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Windows / FP8 weight-only](ltx23-video-details.md#fp8-windows) | 18.80 | 7.08 | 16.29 |
-| [Linux / FP8 weight-only](ltx23-video-details.md#fp8-linux) | 18.29&nbsp;🟢&nbsp;↓ | 6.49&nbsp;🟢&nbsp;↓ | 15.56&nbsp;🟢&nbsp;↓ |
+| [BF16 / default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 18.43 | 6.78 | 15.58 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-windows) | 18.43 | 6.96&nbsp;🔴&nbsp;↑ | 16.20&nbsp;🔴&nbsp;↑ |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#windows-native-attention) (reference) | 18.50 | 6.74 | 15.43 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-windows) | 18.55&nbsp;🔴&nbsp;↑ | 6.82&nbsp;🔴&nbsp;↑ | 15.73&nbsp;🔴&nbsp;↑ |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) (reference) | 18.44 | 6.74 | 15.62 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-windows) | 18.66&nbsp;🔴&nbsp;↑ | 6.98&nbsp;🔴&nbsp;↑ | 15.53&nbsp;🟢&nbsp;↓ |
 
-On Windows, FP8 took 8.5% longer overall, with denoise 0.5% longer and peak
-process RSS 12.7% lower. The sampled absolute GPU peak was unchanged. The
-transformer load/preparation and attachment took 40.89 s combined, versus
-7.87 s for the BF16 reference. Media validation passed and the user accepted
-the visual quality of this video.
+INT8 reduced denoise time by 18.3%, 21.7% and 27.3%, and tracked total by
+15.9%, 18.4% and 22.1%, with default SDPA, FlashAttention 2 and Sol
+respectively. Peak process RSS fell by 5.86 GiB (17.8%) in every pair; the
+absolute GPU peak was unchanged within 0.01 GiB. INT8 with Sol had the
+shortest tracked total of all Windows rows: 219.38 s, 43.5% less than BF16
+with default SDPA. Each figure is one timed run.
 
-On Linux, FP8 took 9.6% longer overall and 5.7% longer to denoise, while peak
-process RSS was 17.5% lower. The absolute GPU peaks differed by only 0.01 GiB.
-Linux video/audio validation passed; its visual quality remains unconfirmed.
-These single observations establish no material VRAM or speed advantage. See the
-[FP8 phase measurements](ltx23-video-phases.md#saved-fp8).
+#### Output quality
+
+INT8 output is not bit-identical to BF16. The table compares the luma (Y) of
+all 193 frames: PSNR in dB and SSIM, higher is closer (see the
+[glossary](glossary.md#output-similarity)). The first column pairs each case
+with BF16 using the same self-attention method, isolating the INT8 effect; the
+second uses BF16 with default SDPA.
+
+| Case | PSNR Y (dB) / SSIM Y vs BF16, same attention | PSNR Y (dB) / SSIM Y vs BF16 default SDPA |
+| --- | ---: | ---: |
+| BF16 / FlashAttention 2 | N/A | 36.69 / 0.964 |
+| BF16 / Sol-Attn (sparse) | N/A | 23.73 / 0.727 |
+| INT8 / default SDPA | 33.44 / 0.940 | 33.44 / 0.940 |
+| INT8 / FlashAttention 2 | 34.94 / 0.954 | 33.02 / 0.937 |
+| INT8 / Sol-Attn (sparse) | 36.16 / 0.963 | 23.88 / 0.732 |
+
+Sampled frames from every INT8 video show the same scene as BF16 without
+visible artifacts. Sol itself changes the content relative to dense attention,
+so the Sol rows stay close to BF16 Sol rather than to SDPA. See the
+[INT8 phase measurements](ltx23-video-phases.md#windows-int8).
 
 ## Recommendations
 
 | Hardware / priority | Recommendation from these measurements |
 | --- | --- |
-| 8 GiB GPU, ample system RAM, speed | `vmm_fast` has the shortest tracked total in the completed Windows, native Linux and WSL 8-second runtime sets. In the Windows 8-second workload its displayed peak GPU usage matches Official Leaf. |
-| Lower process RAM on Windows | `vmm_fast` has the lowest peak process RSS in the 8-second runtime comparison at 33.08 GiB. |
+| 8 GiB GPU, ample system RAM, speed | `vmm_fast` has the shortest tracked total in the completed Windows, native Linux and WSL 8-second runtime sets. In the Windows 8-second workload, with the local budget ceiling, its absolute GPU peak was 7.76 GiB versus 8.00 GiB for Official Leaf. |
+| Fastest Windows generation | `vmm_fast` with the [INT8 transformer](#windows-int8) and Sol-Attn took 219.38 s, versus 388.46 s for BF16 with default SDPA. Both are approximate: check the output quality table for your use. For exact attention, INT8 with FlashAttention 2 took 275.04 s. |
+| Lower process RAM on Windows | `vmm_fast` has the lowest peak process RSS in the BF16 8-second runtime comparison at 33.01 GiB; the INT8 transformer lowers it to 27.14 GiB. |
 | Lower decoder GPU pressure | Leaf VAE with temporal streaming reduces decode GPU peak, at extra time and RAM. Prefer resident temporal decode when it fits. |
 | Neither RAM nor GPU headroom is sufficient for decode | Consider supported VAE tiling; validate quality and account for assembled output memory. |
 | WSL | Prefer profiled `vmm_fast` with bounded source registration for this 8-second workload. `wsl_compat` completed but took longer than official Leaf. |
-| Lower transformer storage / process RSS | FP8 weight-only reduced peak RSS by 12.7% on Windows and 17.5% on Linux, with totals 8.5% and 9.6% longer respectively. GPU peaks were effectively unchanged; prefer BF16 for speed in these configurations. |
 
 `low_ram_safe` peaked at 42.42 GiB RSS in the Windows 8-second workload.
 Capacity and performance depend on the workload and available memory.

@@ -73,7 +73,7 @@ Case names use hyphens; the DDO preset passed to the runner is
 | --- | --- |
 | `runtime` | Compare the selected DDO presets with official Diffusers Leaf |
 | `attention` | Compare transformer attention methods on VMM Fast |
-| `precision` | Run the available saved FP8 or SDNQ INT4 comparisons |
+| `precision` | Run the available saved SDNQ INT4, INT8 or FP8 comparisons |
 | `components` | Compare supported encoder or VAE routes |
 | `reuse` | Measure two LTX Image generations in one process |
 | `model-features` | Measure the model's cumulative feature series |
@@ -328,9 +328,25 @@ of the [LTX Image](../user/ltx2-image.md),
 The video INT4 investigation remains unresolved; its availability is not a
 performance recommendation.
 
-Saved video FP8 is a separate precision case, `fp8-weight-only`, selected
+<a id="ltx-video-int8"></a>
+
+The LTX video INT8 cases `int8-g128`, `int8-g128-flash-attn2` and
+`int8-g128-sol-attn` use the published converted transformer
+`elismasilva/ltx2.3_int8_convrot256_g128`, downloaded to the Hugging Face cache
+when missing. `--int8-checkpoint` selects another local root or Hub ID:
+
+```shell
+python -B benchmarks/run_benchmark.py --platform windows --recipe ltx23-video-8s --family precision --case int8-g128-sol-attn
+```
+
+Each case runs one measurement at the structural VMM floor, without a capacity
+profile, and hashes the converted shards and kernel sources before timing.
+See the [video guide](../user/ltx2-video.md#int8-transformer-experimental) for the converter.
+Compare each case with the BF16 runtime or attention session of the same build.
+
+Saved video FP8 remains available as the `fp8-weight-only` case, selected
 with `--fp8-model-path`. It uses a separate profile and does not convert weights
-during the measured run. See the [video guide](../user/ltx2-video.md).
+during the measured run.
 
 These examples are previews. Add `--preflight`, then the explicit session
 action and `--execute` as above when ready to run.

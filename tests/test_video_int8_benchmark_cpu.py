@@ -96,3 +96,19 @@ def test_int8_vmm_check_refuses_a_profile_or_the_fp8_route():
     with pytest.raises(ValueError):
         video.verify_video_vmm(plan, case, 'measure',
                                {**report, 'transformer_weight_format_requested': 'bf16'}, purges)
+
+
+def test_int8_hub_checkpoint_stays_portable_until_the_plan_is_resolved(runtime_args, tmp_path, monkeypatch):
+    import scripts.helpers.model_sources as sources
+
+    runtime_args.family, runtime_args.case = 'precision', 'int8-g128'
+    runtime_args.int8_checkpoint = video.Path(sources.LTX_VIDEO_INT8)
+    plan = video.video_int8_plan(runtime_args)
+    case = plan['cases']['int8-g128']
+    assert case['int8_checkpoint'] == sources.LTX_VIDEO_INT8
+    assert case['stages'][0]['command'][-1] == sources.LTX_VIDEO_INT8
+    monkeypatch.setattr(sources, 'resolve_model_source', lambda source, **kwargs: tmp_path / 'snapshot')
+    sources.resolve_plan_sources(plan)
+    local = str(tmp_path / 'snapshot')
+    assert case['int8_checkpoint'] == local and case['stages'][0]['command'][-1] == local
+    assert plan['hub_model_sources'] == {sources.LTX_VIDEO_INT8: local}

@@ -28,7 +28,7 @@ phases are expandable below each comparison.
 
 ## Windows — BF16, 8-second pressure workload
 
-Official Leaf uses a post-reboot session; the other presets each use a separate observation from the VMM Fast SDPA control. Purge and identity differences are documented on the results page.
+Each preset is a separate controller session on the same build and driver. Purge differences are documented on the results page.
 
 ### Runtime comparison
 
@@ -36,28 +36,28 @@ Official Leaf uses a post-reboot session; the other presets each use a separate 
 
 | Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 20.47 | 3.28 | 25.75 |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 19.67 | 3.28 | 25.75 |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 19.96 | 3.28 | 25.80 |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 10.95 | 5.02 | 26.05 |
+| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 18.33 | 3.28 | 25.75 |
+| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 17.25 | 3.28 | 25.76 |
+| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 17.22 | 3.28 | 25.89 |
+| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 10.93 | 4.96 | 26.11 |
 
 #### Denoising
 
 | Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 363.33 | 8.00 | 41.34 |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 335.02 | 8.00 | 50.35 |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 419.30 | 8.00 | 42.36 |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 321.35 | 8.00 | 33.08 |
+| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 364.72 | 8.00 | 41.31 |
+| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 337.33 | 8.00 | 50.27 |
+| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 401.50 | 8.00 | 42.32 |
+| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 327.42 | 7.76 | 33.01 |
 
 #### Video VAE decode
 
 | Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 19.12 | 6.53 | 15.07 |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 19.23 | 6.57 | 42.42 |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 18.87 | 6.55 | 15.58 |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 18.79 | 7.62 | 15.58 |
+| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 18.95 | 6.53 | 15.22 |
+| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 19.10 | 6.53 | 42.67 |
+| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 18.83 | 6.53 | 15.87 |
+| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 18.43 | 6.78 | 15.58 |
 
 <details markdown="1">
 <summary>Other setup phases</summary>
@@ -66,46 +66,46 @@ Official Leaf uses a post-reboot session; the other presets each use a separate 
 
 | Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 6.77 | 2.73 | 11.33 |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 7.37 | 2.73 | 25.99 |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 7.81 | 2.73 | 25.99 |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 7.31 | 2.70 | 11.43 |
+| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 6.47 | 2.73 | 11.40 |
+| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 7.33 | 2.73 | 25.99 |
+| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 6.93 | 2.73 | 25.99 |
+| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 6.58 | 2.70 | 11.41 |
 
 **Image conditioning encoder**
 
 | Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 2.11 | 1.44 | 5.89 |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 2.21 | 1.44 | 13.96 |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 2.31 | 1.44 | 13.96 |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 2.20 | 2.70 | 8.09 |
+| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 1.64 | 1.44 | 5.90 |
+| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 2.24 | 1.44 | 13.97 |
+| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 2.02 | 1.44 | 13.97 |
+| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 1.93 | 2.70 | 8.10 |
 
 **Audio conditioning preparation**
 
 | Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 0.59 | 1.22 | 5.41 |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 0.45 | 1.22 | 8.17 |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 0.44 | 1.22 | 8.17 |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.48 | 2.71 | 6.85 |
+| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 0.58 | 1.22 | 5.42 |
+| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 0.48 | 1.22 | 8.18 |
+| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 0.46 | 1.22 | 8.18 |
+| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.40 | 2.71 | 6.86 |
 
 **Transformer load and preparation**
 
 | Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 1.31 | 1.18 | 5.40 |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 1.12 | 1.18 | 6.84 |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 1.18 | 1.18 | 6.84 |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 1.03 | 2.71 | 6.83 |
+| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 1.34 | 1.18 | 5.40 |
+| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 1.27 | 1.18 | 6.85 |
+| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 1.05 | 1.18 | 6.85 |
+| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 1.41 | 2.71 | 6.84 |
 
 **Transformer attachment**
 
 | Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
 | [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 0.11 | 1.11 | 5.40 |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 9.97 | 1.13 | 41.53 |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 0.51 | 1.53 | 7.22 |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 6.96 | 2.71 | 8.49 |
+| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 11.19 | 1.13 | 41.49 |
+| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 0.54 | 1.52 | 7.23 |
+| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 11.07 | 2.73 | 32.96 |
 
 **Transformer cleanup**
 
@@ -113,12 +113,11 @@ Leaf, One Shot Fast and Low RAM Safe record retirement separately from denoise.
 
 | Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) | 0.19 | 8.00 | 41.34 |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 0.20 | 8.00 | 50.26 |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 0.20 | 8.00 | 42.36 |
+| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) | 0.19 | 8.00 | 41.31 |
+| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 0.20 | 8.00 | 50.27 |
+| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 0.19 | 8.00 | 42.32 |
 
 </details>
-
 
 <details markdown="1">
 <summary>Other decoder and output phases</summary>
@@ -127,102 +126,88 @@ Leaf, One Shot Fast and Low RAM Safe record retirement separately from denoise.
 
 | Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 0.79 | 2.49 | 7.32 |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 1.13 | 2.50 | 34.66 |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 1.14 | 2.49 | 8.15 |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 1.20 | 5.73 | 8.18 |
+| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 0.85 | 2.50 | 7.27 |
+| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 1.16 | 2.49 | 34.73 |
+| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 1.18 | 2.43 | 8.13 |
+| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 1.11 | 6.77 | 8.11 |
 
 **Cleanup video VAE**
 
 | Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 0.31 | 6.53 | 10.13 |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 0.29 | 6.58 | 37.54 |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 0.25 | 6.55 | 10.97 |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.36 | 6.43 | 9.10 |
+| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 0.33 | 6.53 | 8.15 |
+| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 0.27 | 6.53 | 37.54 |
+| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 0.28 | 6.53 | 9.04 |
+| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.36 | 6.47 | 11.03 |
 
 **Load audio VAE**
 
 | Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 0.14 | 1.19 | 10.21 |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 0.15 | 1.17 | 37.59 |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 0.15 | 1.17 | 11.03 |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.16 | 5.15 | 9.17 |
+| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 0.15 | 1.17 | 8.21 |
+| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 0.19 | 1.15 | 37.58 |
+| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 0.14 | 1.17 | 9.09 |
+| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.14 | 5.09 | 11.10 |
 
 **Audio VAE decode**
 
 | Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 0.17 | 1.39 | 10.13 |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 0.18 | 1.39 | 37.54 |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 0.16 | 1.39 | 10.97 |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.17 | 5.19 | 9.11 |
+| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 0.03 | 1.21 | 8.15 |
+| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 0.03 | 1.21 | 37.54 |
+| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 0.03 | 1.21 | 9.03 |
+| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.03 | 5.09 | 11.03 |
 
 **Cleanup audio VAE**
 
 | Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 0.20 | 1.40 | 10.13 |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 0.21 | 1.40 | 37.54 |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 0.22 | 1.40 | 10.97 |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.23 | 5.19 | 9.11 |
+| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 0.21 | 1.40 | 8.15 |
+| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 0.22 | 1.40 | 37.55 |
+| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 0.23 | 1.40 | 9.04 |
+| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.25 | 5.09 | 11.03 |
 
 **Load vocoder**
 
 | Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 0.75 | 1.35 | 10.13 |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 0.71 | 1.34 | 37.54 |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 0.74 | 1.34 | 10.97 |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.64 | 5.18 | 9.11 |
+| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 0.60 | 1.34 | 8.15 |
+| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 0.73 | 1.33 | 37.55 |
+| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 0.55 | 1.35 | 9.04 |
+| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.64 | 5.09 | 11.03 |
 
 **Vocoder**
 
 | Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 0.77 | 1.58 | 6.35 |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 0.67 | 1.58 | 33.76 |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 0.72 | 1.58 | 7.19 |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.84 | 5.19 | 7.26 |
+| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 0.55 | 1.58 | 6.32 |
+| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 0.55 | 1.58 | 33.77 |
+| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 0.54 | 1.58 | 7.20 |
+| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.61 | 5.09 | 7.25 |
 
 **Cleanup vocoder**
 
 | Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 0.21 | 1.58 | 6.35 |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 0.21 | 1.58 | 33.76 |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 0.22 | 1.58 | 7.20 |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.24 | 5.19 | 7.26 |
+| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 0.23 | 1.58 | 6.32 |
+| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 0.22 | 1.58 | 33.77 |
+| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 0.23 | 1.58 | 7.20 |
+| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.26 | 5.09 | 7.25 |
 
 **Save video**
 
 | Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 2.03 | 1.11 | 7.53 |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 2.09 | 1.11 | 34.94 |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 2.08 | 1.11 | 8.38 |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 1.98 | 5.07 | 8.44 |
-
-**Decode and save aggregate**
-
-This includes loading, decoding, cleanup and saving; it is not pure VAE decode.
-Leaf and both linear presets record this aggregate without its own memory monitor;
-their individual decoder and save peaks are reported above.
-
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
-| --- | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 24.52 | N/A | N/A |
-| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 24.89 | N/A | N/A |
-| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 24.55 | N/A | N/A |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | N/A | N/A | N/A |
+| [Official Leaf](ltx23-video-details.md#windows-8-second-leaf) (reference) | 1.94 | 1.11 | 7.50 |
+| [`one_shot_fast`](ltx23-video-details.md#windows-8-second-one-shot-fast) | 2.03 | 1.11 | 34.95 |
+| [`low_ram_safe`](ltx23-video-details.md#windows-8-second-low-ram-safe) | 2.02 | 1.11 | 8.39 |
+| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) | 1.95 | 5.09 | 8.43 |
 
 </details>
 
-
 <a id="windows-sol-attention"></a>
 
-Attention changes only the eligible transformer path; the same decoder scope is reported for all four mechanisms. Refer to the results page for matched versus contextual session comparisons. Operator diagnostics are outside these measurements.
+Attention changes only the eligible transformer path; the same decoder scope is reported for all four mechanisms. All four runs share the build, profile and local budget ceiling of the VMM Fast control. Operator diagnostics are outside these measurements.
 
 ### Transformer self-attention on VMM Fast
 
@@ -230,28 +215,28 @@ Attention changes only the eligible transformer path; the same decoder scope is 
 
 | Attention backend | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 10.95 | 5.02 | 26.05 |
-| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 10.78 | 5.02 | 26.05 |
-| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 11.04 | 5.02 | 26.05 |
-| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 11.06 | 5.02 | 26.06 |
+| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 10.93 | 4.96 | 26.11 |
+| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 11.51 | 4.96 | 26.11 |
+| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 11.35 | 5.03 | 26.11 |
+| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 11.60 | 4.96 | 26.11 |
 
 #### Denoising
 
 | Attention backend | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 321.35 | 8.00 | 33.08 |
-| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 273.46 | 8.00 | 33.03 |
-| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 274.68 | 8.00 | 33.13 |
-| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 211.65 | 8.00 | 33.06 |
+| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 327.42 | 7.76 | 33.01 |
+| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 281.34 | 7.75 | 33.01 |
+| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 276.55 | 7.75 | 33.01 |
+| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 220.34 | 7.75 | 33.02 |
 
 #### Video VAE decode
 
 | Attention backend | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 18.79 | 7.62 | 15.58 |
-| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 18.94 | 7.62 | 15.84 |
-| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 18.95 | 7.62 | 15.88 |
-| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 18.66 | 7.62 | 16.03 |
+| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 18.43 | 6.78 | 15.58 |
+| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 18.48 | 6.74 | 15.54 |
+| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 18.50 | 6.74 | 15.43 |
+| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 18.44 | 6.74 | 15.62 |
 
 <details markdown="1">
 <summary>Other setup phases</summary>
@@ -260,46 +245,46 @@ Attention changes only the eligible transformer path; the same decoder scope is 
 
 | Attention backend | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 7.31 | 2.70 | 11.43 |
-| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 7.12 | 2.70 | 11.34 |
-| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 7.43 | 2.70 | 11.38 |
-| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 7.32 | 2.70 | 11.35 |
+| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 6.58 | 2.70 | 11.41 |
+| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 6.54 | 2.70 | 11.41 |
+| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 6.54 | 2.70 | 11.39 |
+| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 6.46 | 2.70 | 11.43 |
 
 **Image conditioning encoder**
 
 | Attention backend | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 2.20 | 2.70 | 8.09 |
-| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 1.36 | 2.70 | 8.09 |
-| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 1.31 | 2.70 | 8.09 |
-| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 1.38 | 2.70 | 8.09 |
+| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 1.93 | 2.70 | 8.10 |
+| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 1.13 | 2.70 | 8.10 |
+| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 1.14 | 2.70 | 8.10 |
+| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 1.15 | 2.70 | 8.10 |
 
 **Audio conditioning preparation**
 
 | Attention backend | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.48 | 2.71 | 6.85 |
-| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 0.36 | 2.71 | 6.85 |
-| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.36 | 2.71 | 6.85 |
-| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.34 | 2.71 | 6.85 |
+| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 0.40 | 2.71 | 6.86 |
+| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 0.35 | 2.71 | 6.85 |
+| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.37 | 2.71 | 6.85 |
+| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.35 | 2.71 | 6.86 |
 
 **Transformer load and preparation**
 
 | Attention backend | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 1.03 | 2.71 | 6.83 |
-| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 0.98 | 2.71 | 6.84 |
-| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.97 | 2.71 | 6.83 |
-| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.97 | 2.71 | 6.83 |
+| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 1.41 | 2.71 | 6.84 |
+| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 1.25 | 2.71 | 6.84 |
+| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 1.32 | 2.71 | 6.84 |
+| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 1.26 | 2.71 | 6.84 |
 
 **Transformer attachment**
 
 | Attention backend | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 6.96 | 2.71 | 8.49 |
-| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 7.37 | 2.71 | 8.84 |
-| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 7.23 | 2.71 | 8.44 |
-| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 6.81 | 2.71 | 8.74 |
+| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 11.07 | 2.73 | 32.96 |
+| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 11.02 | 2.73 | 32.96 |
+| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 10.88 | 2.73 | 32.97 |
+| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 11.40 | 2.73 | 32.98 |
 
 </details>
 
@@ -310,82 +295,82 @@ Attention changes only the eligible transformer path; the same decoder scope is 
 
 | Attention backend | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 1.20 | 5.73 | 8.18 |
-| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 1.19 | 5.75 | 8.19 |
-| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 1.16 | 5.77 | 8.24 |
-| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 1.24 | 5.71 | 8.17 |
+| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 1.11 | 6.77 | 8.11 |
+| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 1.25 | 6.74 | 8.13 |
+| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 1.17 | 6.60 | 8.18 |
+| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 1.25 | 6.64 | 8.13 |
 
 **Cleanup video VAE**
 
 | Attention backend | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.36 | 6.43 | 9.10 |
-| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 0.36 | 6.43 | 9.09 |
-| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.40 | 6.43 | 9.13 |
-| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.34 | 6.43 | 11.04 |
+| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 0.36 | 6.47 | 11.03 |
+| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 0.37 | 6.43 | 9.09 |
+| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.41 | 6.43 | 9.09 |
+| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.32 | 6.43 | 9.10 |
 
 **Load audio VAE**
 
 | Attention backend | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.16 | 5.15 | 9.17 |
-| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 0.15 | 5.15 | 9.15 |
-| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.20 | 5.14 | 9.17 |
-| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.16 | 5.15 | 11.10 |
+| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 0.14 | 5.09 | 11.10 |
+| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 0.14 | 5.09 | 9.15 |
+| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.15 | 5.09 | 9.16 |
+| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.14 | 5.09 | 9.16 |
 
 **Audio VAE decode**
 
 | Attention backend | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.17 | 5.19 | 9.11 |
-| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 0.16 | 5.19 | 9.09 |
-| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.19 | 5.19 | 9.13 |
-| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.17 | 5.19 | 11.04 |
+| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 0.03 | 5.09 | 11.03 |
+| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 0.05 | 5.09 | 9.09 |
+| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.04 | 5.09 | 9.09 |
+| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.05 | 5.09 | 9.10 |
 
 **Cleanup audio VAE**
 
 | Attention backend | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.23 | 5.19 | 9.11 |
-| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 0.23 | 5.19 | 9.09 |
-| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.23 | 5.19 | 9.13 |
-| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.23 | 5.19 | 11.04 |
+| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 0.25 | 5.09 | 11.03 |
+| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 0.24 | 5.09 | 9.09 |
+| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.26 | 5.09 | 9.09 |
+| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.23 | 5.09 | 9.10 |
 
 **Load vocoder**
 
 | Attention backend | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.64 | 5.18 | 9.11 |
-| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 0.62 | 5.19 | 9.09 |
-| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.63 | 5.19 | 9.13 |
-| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.73 | 5.19 | 11.04 |
+| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 0.64 | 5.09 | 11.03 |
+| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 0.59 | 5.09 | 9.09 |
+| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.62 | 5.09 | 9.09 |
+| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.58 | 5.09 | 9.10 |
 
 **Vocoder**
 
 | Attention backend | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.84 | 5.19 | 7.26 |
-| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 0.77 | 5.19 | 7.24 |
-| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.83 | 5.19 | 7.28 |
-| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.77 | 5.19 | 7.25 |
+| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 0.61 | 5.09 | 7.25 |
+| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 0.59 | 5.09 | 7.25 |
+| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.60 | 5.09 | 7.26 |
+| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.59 | 5.09 | 7.26 |
 
 **Cleanup vocoder**
 
 | Attention backend | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.24 | 5.19 | 7.26 |
-| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 0.24 | 5.19 | 7.24 |
-| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.29 | 5.19 | 7.28 |
-| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.29 | 5.19 | 7.25 |
+| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 0.26 | 5.09 | 7.25 |
+| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 0.26 | 5.09 | 7.25 |
+| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.25 | 5.09 | 7.26 |
+| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.26 | 5.09 | 7.26 |
 
 **Save video**
 
 | Attention backend | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 1.98 | 5.07 | 8.44 |
-| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 1.97 | 5.07 | 8.42 |
-| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 1.97 | 5.07 | 8.46 |
-| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 2.05 | 5.07 | 8.44 |
+| [Default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) (reference) | 1.95 | 5.09 | 8.43 |
+| [cuDNN SDPA](ltx23-video-details.md#windows-native-attention) | 1.94 | 5.09 | 8.43 |
+| [FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 1.93 | 5.09 | 8.44 |
+| [Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 1.99 | 5.09 | 8.44 |
 
 </details>
 
@@ -1057,72 +1042,104 @@ Attention changes only the eligible transformer path; the same decoder scope is 
 
 </details>
 
-<a id="saved-fp8"></a>
+<a id="windows-int8"></a>
 
-## FP8 weight-only — 8-second workload
+## Windows — INT8 transformer, 8-second workload
 
-These separately profiled configurations retain the precision and environment caveats on the results page.
+Each INT8 row follows the BF16 row with the same self-attention method. All six runs share the build and local budget ceiling; BF16 applies its saved profile and INT8 runs at the structural floor.
 
-### Windows
+### Precision comparison
 
 #### Text encoder
 
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) / BF16 | 10.95 | 5.02 | 26.05 |
-| [Windows / FP8 weight-only](ltx23-video-details.md#fp8-windows) | 10.61 | 4.95 | 26.05 |
+| [BF16 / default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 10.93 | 4.96 | 26.11 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-windows) | 11.47 | 4.96 | 26.11 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 11.35 | 5.03 | 26.11 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-windows) | 11.04 | 4.96 | 26.11 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 11.60 | 4.96 | 26.11 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-windows) | 11.08 | 4.96 | 26.11 |
 
 #### Denoising
 
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) / BF16 | 321.35 | 8.00 | 33.08 |
-| [Windows / FP8 weight-only](ltx23-video-details.md#fp8-windows) | 330.27 | 8.00 | 28.82 |
+| [BF16 / default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 327.42 | 7.76 | 33.01 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-windows) | 267.49 | 7.75 | 27.14 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 276.55 | 7.75 | 33.01 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-windows) | 216.57 | 7.76 | 27.16 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 220.34 | 7.75 | 33.02 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-windows) | 160.14 | 7.75 | 27.16 |
 
 #### Video VAE decode
 
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) / BF16 | 18.79 | 7.62 | 15.58 |
-| [Windows / FP8 weight-only](ltx23-video-details.md#fp8-windows) | 18.80 | 7.08 | 16.29 |
+| [BF16 / default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 18.43 | 6.78 | 15.58 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-windows) | 18.43 | 6.96 | 16.20 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 18.50 | 6.74 | 15.43 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-windows) | 18.55 | 6.82 | 15.73 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 18.44 | 6.74 | 15.62 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-windows) | 18.66 | 6.98 | 15.53 |
 
 <details markdown="1">
 <summary>Other setup phases</summary>
 
 **Connectors**
 
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) / BF16 | 7.31 | 2.70 | 11.43 |
-| [Windows / FP8 weight-only](ltx23-video-details.md#fp8-windows) | 7.07 | 2.70 | 11.42 |
+| [BF16 / default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 6.58 | 2.70 | 11.41 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-windows) | 6.67 | 2.70 | 11.32 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 6.54 | 2.70 | 11.39 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-windows) | 6.58 | 2.70 | 11.39 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 6.46 | 2.70 | 11.43 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-windows) | 6.75 | 2.70 | 11.32 |
 
 **Image conditioning encoder**
 
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) / BF16 | 2.20 | 2.70 | 8.09 |
-| [Windows / FP8 weight-only](ltx23-video-details.md#fp8-windows) | 2.14 | 2.70 | 8.09 |
+| [BF16 / default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 1.93 | 2.70 | 8.10 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-windows) | 1.97 | 2.70 | 8.10 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 1.14 | 2.70 | 8.10 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-windows) | 1.92 | 2.70 | 8.10 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 1.15 | 2.70 | 8.10 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-windows) | 2.00 | 2.70 | 8.10 |
 
 **Audio conditioning preparation**
 
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) / BF16 | 0.48 | 2.71 | 6.85 |
-| [Windows / FP8 weight-only](ltx23-video-details.md#fp8-windows) | 0.39 | 2.71 | 6.85 |
+| [BF16 / default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.40 | 2.71 | 6.86 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-windows) | 0.64 | 2.71 | 6.85 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.37 | 2.71 | 6.85 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-windows) | 0.58 | 2.71 | 6.86 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.35 | 2.71 | 6.86 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-windows) | 0.63 | 2.71 | 6.85 |
 
 **Transformer load and preparation**
 
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) / BF16 | 1.03 | 2.71 | 6.83 |
-| [Windows / FP8 weight-only](ltx23-video-details.md#fp8-windows) | 30.12 | 2.71 | 26.85 |
+| [BF16 / default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 1.41 | 2.71 | 6.84 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-windows) | 1.54 | 2.71 | 6.85 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 1.32 | 2.71 | 6.84 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-windows) | 1.52 | 2.71 | 6.85 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 1.26 | 2.71 | 6.84 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-windows) | 1.77 | 2.71 | 6.85 |
 
 **Transformer attachment**
 
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) / BF16 | 6.96 | 2.71 | 8.49 |
-| [Windows / FP8 weight-only](ltx23-video-details.md#fp8-windows) | 10.77 | 2.72 | 28.41 |
+| [BF16 / default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 11.07 | 2.73 | 32.96 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-windows) | 5.21 | 2.73 | 9.40 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 10.88 | 2.73 | 32.97 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-windows) | 4.75 | 2.73 | 9.36 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 11.40 | 2.73 | 32.98 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-windows) | 4.97 | 2.73 | 9.20 |
 
 </details>
 
@@ -1131,197 +1148,102 @@ These separately profiled configurations retain the precision and environment ca
 
 **Load video VAE**
 
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) / BF16 | 1.20 | 5.73 | 8.18 |
-| [Windows / FP8 weight-only](ltx23-video-details.md#fp8-windows) | 1.12 | 6.64 | 10.58 |
+| [BF16 / default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 1.11 | 6.77 | 8.11 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-windows) | 1.10 | 6.06 | 8.10 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 1.17 | 6.60 | 8.18 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-windows) | 1.08 | 6.06 | 8.13 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 1.25 | 6.64 | 8.13 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-windows) | 1.26 | 6.96 | 8.12 |
 
 **Cleanup video VAE**
 
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) / BF16 | 0.36 | 6.43 | 9.10 |
-| [Windows / FP8 weight-only](ltx23-video-details.md#fp8-windows) | 0.31 | 6.45 | 13.14 |
+| [BF16 / default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.36 | 6.47 | 11.03 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-windows) | 0.40 | 6.50 | 9.09 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.41 | 6.43 | 9.09 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-windows) | 0.38 | 6.48 | 9.11 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.32 | 6.43 | 9.10 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-windows) | 0.38 | 6.51 | 9.11 |
 
 **Load audio VAE**
 
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) / BF16 | 0.16 | 5.15 | 9.17 |
-| [Windows / FP8 weight-only](ltx23-video-details.md#fp8-windows) | 0.16 | 5.14 | 13.18 |
+| [BF16 / default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.14 | 5.09 | 11.10 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-windows) | 0.14 | 5.06 | 9.17 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.15 | 5.09 | 9.16 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-windows) | 0.14 | 5.14 | 9.17 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.14 | 5.09 | 9.16 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-windows) | 0.14 | 5.07 | 9.17 |
 
 **Audio VAE decode**
 
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) / BF16 | 0.17 | 5.19 | 9.11 |
-| [Windows / FP8 weight-only](ltx23-video-details.md#fp8-windows) | 0.15 | 5.22 | 13.12 |
+| [BF16 / default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.03 | 5.09 | 11.03 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-windows) | 0.03 | 5.06 | 9.09 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.04 | 5.09 | 9.09 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-windows) | 0.05 | 5.18 | 9.11 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.05 | 5.09 | 9.10 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-windows) | 0.05 | 5.07 | 9.11 |
 
 **Cleanup audio VAE**
 
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) / BF16 | 0.23 | 5.19 | 9.11 |
-| [Windows / FP8 weight-only](ltx23-video-details.md#fp8-windows) | 0.22 | 5.19 | 13.12 |
+| [BF16 / default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.25 | 5.09 | 11.03 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-windows) | 0.23 | 5.07 | 9.09 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.26 | 5.09 | 9.09 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-windows) | 0.23 | 5.18 | 9.11 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.23 | 5.09 | 9.10 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-windows) | 0.24 | 5.07 | 9.11 |
 
 **Load vocoder**
 
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) / BF16 | 0.64 | 5.18 | 9.11 |
-| [Windows / FP8 weight-only](ltx23-video-details.md#fp8-windows) | 0.53 | 5.10 | 13.33 |
+| [BF16 / default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.64 | 5.09 | 11.03 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-windows) | 0.61 | 5.07 | 9.09 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.62 | 5.09 | 9.09 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-windows) | 0.58 | 5.09 | 9.11 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.58 | 5.09 | 9.10 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-windows) | 0.58 | 5.07 | 9.11 |
 
 **Vocoder**
 
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) / BF16 | 0.84 | 5.19 | 7.26 |
-| [Windows / FP8 weight-only](ltx23-video-details.md#fp8-windows) | 0.83 | 5.24 | 13.22 |
+| [BF16 / default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.61 | 5.09 | 7.25 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-windows) | 0.60 | 5.07 | 7.25 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.60 | 5.09 | 7.26 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-windows) | 0.60 | 5.24 | 7.27 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.59 | 5.09 | 7.26 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-windows) | 0.59 | 5.07 | 7.27 |
 
 **Cleanup vocoder**
 
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) / BF16 | 0.24 | 5.19 | 7.26 |
-| [Windows / FP8 weight-only](ltx23-video-details.md#fp8-windows) | 0.24 | 5.24 | 13.22 |
+| [BF16 / default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 0.26 | 5.09 | 7.25 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-windows) | 0.24 | 5.07 | 7.25 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 0.25 | 5.09 | 7.26 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-windows) | 0.26 | 5.24 | 7.27 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 0.26 | 5.09 | 7.26 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-windows) | 0.25 | 5.07 | 7.27 |
 
 **Save video**
 
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#windows-8-second-vmm-fast) / BF16 | 1.98 | 5.07 | 8.44 |
-| [Windows / FP8 weight-only](ltx23-video-details.md#fp8-windows) | 1.98 | 5.08 | 14.40 |
-
-</details>
-
-### Linux
-
-#### Text encoder
-
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
-| --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#linux-native) / BF16 | 10.55 | 4.63 | 26.26 |
-| [Linux / FP8 weight-only](ltx23-video-details.md#fp8-linux) | 10.68 | 4.70 | 26.27 |
-
-#### Denoising
-
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
-| --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#linux-native) / BF16 | 274.26 | 7.69 | 33.07 |
-| [Linux / FP8 weight-only](ltx23-video-details.md#fp8-linux) | 289.78 | 7.68 | 27.27 |
-
-#### Video VAE decode
-
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
-| --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#linux-native) / BF16 | 21.40 | 5.29 | 14.44 |
-| [Linux / FP8 weight-only](ltx23-video-details.md#fp8-linux) | 18.29 | 6.49 | 15.56 |
-
-<details markdown="1">
-<summary>Other setup phases</summary>
-
-**Connectors**
-
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
-| --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#linux-native) / BF16 | 5.12 | 2.27 | 11.23 |
-| [Linux / FP8 weight-only](ltx23-video-details.md#fp8-linux) | 4.58 | 2.34 | 11.48 |
-
-**Image conditioning encoder**
-
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
-| --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#linux-native) / BF16 | 1.76 | 2.28 | 7.99 |
-| [Linux / FP8 weight-only](ltx23-video-details.md#fp8-linux) | 1.60 | 2.34 | 7.99 |
-
-**Audio conditioning preparation**
-
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
-| --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#linux-native) / BF16 | 0.39 | 2.29 | 6.77 |
-| [Linux / FP8 weight-only](ltx23-video-details.md#fp8-linux) | 0.29 | 2.35 | 6.78 |
-
-**Transformer load and preparation**
-
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
-| --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#linux-native) / BF16 | 1.03 | 2.29 | 6.88 |
-| [Linux / FP8 weight-only](ltx23-video-details.md#fp8-linux) | 17.31 | 2.35 | 25.61 |
-
-**Transformer attachment**
-
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
-| --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#linux-native) / BF16 | 2.94 | 2.29 | 14.89 |
-| [Linux / FP8 weight-only](ltx23-video-details.md#fp8-linux) | 7.80 | 2.36 | 27.16 |
-
-</details>
-
-<details markdown="1">
-<summary>Other decoder and output phases</summary>
-
-**Load video VAE**
-
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
-| --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#linux-native) / BF16 | 0.85 | 4.76 | 8.04 |
-| [Linux / FP8 weight-only](ltx23-video-details.md#fp8-linux) | 0.22 | 4.79 | 8.58 |
-
-**Cleanup video VAE**
-
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
-| --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#linux-native) / BF16 | 0.37 | 5.29 | 7.46 |
-| [Linux / FP8 weight-only](ltx23-video-details.md#fp8-linux) | 0.28 | 6.05 | 7.98 |
-
-**Load audio VAE**
-
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
-| --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#linux-native) / BF16 | 0.13 | 4.73 | 7.52 |
-| [Linux / FP8 weight-only](ltx23-video-details.md#fp8-linux) | 0.07 | 4.69 | 7.98 |
-
-**Audio VAE decode**
-
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
-| --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#linux-native) / BF16 | 0.05 | 4.77 | 7.46 |
-| [Linux / FP8 weight-only](ltx23-video-details.md#fp8-linux) | 0.04 | 4.79 | 7.98 |
-
-**Cleanup audio VAE**
-
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
-| --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#linux-native) / BF16 | 0.30 | 4.76 | 7.46 |
-| [Linux / FP8 weight-only](ltx23-video-details.md#fp8-linux) | 0.23 | 4.79 | 7.98 |
-
-**Load vocoder**
-
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
-| --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#linux-native) / BF16 | 0.33 | 4.66 | 7.70 |
-| [Linux / FP8 weight-only](ltx23-video-details.md#fp8-linux) | 0.32 | 4.70 | 8.22 |
-
-**Vocoder**
-
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
-| --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#linux-native) / BF16 | 0.59 | 4.82 | 7.56 |
-| [Linux / FP8 weight-only](ltx23-video-details.md#fp8-linux) | 0.56 | 4.78 | 7.99 |
-
-**Cleanup vocoder**
-
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
-| --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#linux-native) / BF16 | 0.29 | 4.82 | 7.56 |
-| [Linux / FP8 weight-only](ltx23-video-details.md#fp8-linux) | 0.25 | 4.78 | 7.99 |
-
-**Save video**
-
-| Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
-| --- | ---: | ---: | ---: |
-| [`vmm_fast`](ltx23-video-details.md#linux-native) / BF16 | 1.90 | 4.66 | 8.74 |
-| [Linux / FP8 weight-only](ltx23-video-details.md#fp8-linux) | 1.63 | 4.62 | 8.78 |
+| [BF16 / default SDPA](ltx23-video-details.md#windows-8-second-vmm-fast) | 1.95 | 5.09 | 8.43 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-windows) | 1.94 | 5.07 | 8.43 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#windows-native-attention) | 1.93 | 5.09 | 8.44 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-windows) | 1.93 | 5.08 | 8.45 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#windows-sol-attention) | 1.99 | 5.09 | 8.44 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-windows) | 1.97 | 5.07 | 8.45 |
 
 </details>
 
@@ -1329,7 +1251,7 @@ These separately profiled configurations retain the precision and environment ca
 
 ## Windows — cumulative model features
 
-Each case adds one feature to its predecessor. These observations have their own control and do not replace runtime or attention results. The configured-budget rounding limitation, identical observed weight residency and output-quality caveat remain documented in the [feature results and recommendations](model-features.md#windows-observations).
+Each case adds one feature to its predecessor. The control is the reused VMM Fast runtime session, and every case shares its build, resident budget and local budget ceiling. These observations do not replace runtime or attention results. The output-quality caveat is documented in the [feature results and recommendations](model-features.md#windows-observations).
 
 ### Cumulative feature comparison
 
@@ -1337,46 +1259,46 @@ Each case adds one feature to its predecessor. These observations have their own
 
 | Configuration | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| `vmm-fast-control` | 10.71 | 5.02 | 26.05 |
-| `rope-reuse` | 11.25 | 5.02 | 26.05 |
-| `compact-timesteps` | 11.55 | 4.99 | 26.05 |
-| `inplace-residuals` | 11.41 | 4.95 | 26.05 |
-| `fused-rms-modulation` | 12.35 | 4.95 | 26.05 |
-| `fused-rotary-pair` | 12.85 | 5.02 | 26.05 |
-| `phase-modulation` | 12.57 | 5.02 | 26.05 |
-| `frame-modulation` | 12.49 | 5.02 | 26.06 |
-| `feed-forward-1024` | 12.69 | 5.02 | 26.05 |
-| `normalization-1024` | 12.55 | 5.02 | 26.05 |
+| VMM Fast control (runtime session) | 10.93 | 4.96 | 26.11 |
+| `rope-reuse` | 11.42 | 4.96 | 26.11 |
+| `compact-timesteps` | 11.70 | 4.96 | 26.11 |
+| `inplace-residuals` | 11.49 | 4.96 | 26.11 |
+| `fused-rms-modulation` | 11.73 | 5.03 | 26.11 |
+| `fused-rotary-pair` | 11.87 | 5.03 | 26.11 |
+| `phase-modulation` | 11.59 | 5.03 | 26.11 |
+| `frame-modulation` | 11.58 | 4.96 | 26.11 |
+| `feed-forward-1024` | 11.41 | 4.96 | 26.11 |
+| `normalization-1024` | 11.61 | 5.03 | 26.11 |
 
 #### Denoising
 
 | Configuration | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| `vmm-fast-control` | 319.52 | 8.00 | 33.04 |
-| `rope-reuse` | 333.47 | 8.00 | 33.29 |
-| `compact-timesteps` | 315.94 | 6.46 | 33.19 |
-| `inplace-residuals` | 318.21 | 5.62 | 33.19 |
-| `fused-rms-modulation` | 321.15 | 5.62 | 33.19 |
-| `fused-rotary-pair` | 315.65 | 5.62 | 33.19 |
-| `phase-modulation` | 320.28 | 4.61 | 33.19 |
-| `frame-modulation` | 313.21 | 4.10 | 33.18 |
-| `feed-forward-1024` | 324.72 | 3.60 | 33.19 |
-| `normalization-1024` | 320.47 | 3.60 | 33.18 |
+| VMM Fast control (runtime session) | 327.42 | 7.76 | 33.01 |
+| `rope-reuse` | 323.56 | 7.75 | 33.18 |
+| `compact-timesteps` | 307.98 | 6.51 | 33.17 |
+| `inplace-residuals` | 307.20 | 5.64 | 33.17 |
+| `fused-rms-modulation` | 305.88 | 5.64 | 33.17 |
+| `fused-rotary-pair` | 300.23 | 5.64 | 33.18 |
+| `phase-modulation` | 300.90 | 4.62 | 33.17 |
+| `frame-modulation` | 297.98 | 4.12 | 33.17 |
+| `feed-forward-1024` | 299.55 | 3.61 | 33.17 |
+| `normalization-1024` | 299.93 | 3.61 | 33.17 |
 
 #### Video VAE decode
 
 | Configuration | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| `vmm-fast-control` | 18.93 | 7.62 | 16.18 |
-| `rope-reuse` | 18.87 | 7.51 | 16.20 |
-| `compact-timesteps` | 18.93 | 5.82 | 16.07 |
-| `inplace-residuals` | 19.18 | 5.24 | 16.12 |
-| `fused-rms-modulation` | 19.47 | 5.24 | 15.67 |
-| `fused-rotary-pair` | 19.65 | 5.24 | 16.12 |
-| `phase-modulation` | 19.74 | 5.24 | 16.02 |
-| `frame-modulation` | 19.76 | 5.24 | 15.85 |
-| `feed-forward-1024` | 19.76 | 5.24 | 15.71 |
-| `normalization-1024` | 19.78 | 5.24 | 16.11 |
+| VMM Fast control (runtime session) | 18.43 | 6.78 | 15.58 |
+| `rope-reuse` | 18.47 | 5.92 | 15.99 |
+| `compact-timesteps` | 18.60 | 5.82 | 16.20 |
+| `inplace-residuals` | 18.59 | 5.24 | 16.21 |
+| `fused-rms-modulation` | 18.60 | 5.24 | 16.10 |
+| `fused-rotary-pair` | 18.61 | 5.24 | 16.12 |
+| `phase-modulation` | 18.64 | 5.24 | 15.58 |
+| `frame-modulation` | 18.66 | 5.24 | 15.88 |
+| `feed-forward-1024` | 18.73 | 5.24 | 15.57 |
+| `normalization-1024` | 18.67 | 5.24 | 15.80 |
 
 <details markdown="1">
 <summary>Other setup phases</summary>
@@ -1385,76 +1307,76 @@ Each case adds one feature to its predecessor. These observations have their own
 
 | Configuration | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| `vmm-fast-control` | 7.17 | 2.70 | 11.41 |
-| `rope-reuse` | 7.26 | 2.70 | 11.35 |
-| `compact-timesteps` | 7.24 | 2.70 | 11.44 |
-| `inplace-residuals` | 7.21 | 2.70 | 11.41 |
-| `fused-rms-modulation` | 7.36 | 2.70 | 11.35 |
-| `fused-rotary-pair` | 7.66 | 2.70 | 11.38 |
-| `phase-modulation` | 7.85 | 2.70 | 11.39 |
-| `frame-modulation` | 7.62 | 2.70 | 11.40 |
-| `feed-forward-1024` | 7.35 | 2.70 | 11.44 |
-| `normalization-1024` | 7.42 | 2.70 | 11.40 |
+| VMM Fast control (runtime session) | 6.58 | 2.70 | 11.41 |
+| `rope-reuse` | 6.59 | 2.70 | 11.43 |
+| `compact-timesteps` | 6.74 | 2.70 | 11.37 |
+| `inplace-residuals` | 6.54 | 2.70 | 11.36 |
+| `fused-rms-modulation` | 6.72 | 2.70 | 11.33 |
+| `fused-rotary-pair` | 6.77 | 2.70 | 11.35 |
+| `phase-modulation` | 6.82 | 2.70 | 11.33 |
+| `frame-modulation` | 6.56 | 2.70 | 11.39 |
+| `feed-forward-1024` | 6.58 | 2.70 | 11.41 |
+| `normalization-1024` | 6.79 | 2.70 | 11.39 |
 
 **Image conditioning encoder**
 
 | Configuration | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| `vmm-fast-control` | 2.03 | 2.70 | 8.09 |
-| `rope-reuse` | 2.12 | 2.70 | 8.09 |
-| `compact-timesteps` | 2.09 | 2.70 | 8.09 |
-| `inplace-residuals` | 2.16 | 2.70 | 8.09 |
-| `fused-rms-modulation` | 2.10 | 2.70 | 8.09 |
-| `fused-rotary-pair` | 2.18 | 2.70 | 8.09 |
-| `phase-modulation` | 2.24 | 2.70 | 8.09 |
-| `frame-modulation` | 2.20 | 2.70 | 8.09 |
-| `feed-forward-1024` | 2.12 | 2.70 | 8.09 |
-| `normalization-1024` | 2.19 | 2.70 | 8.09 |
+| VMM Fast control (runtime session) | 1.93 | 2.70 | 8.10 |
+| `rope-reuse` | 1.98 | 2.70 | 8.08 |
+| `compact-timesteps` | 2.05 | 2.70 | 8.10 |
+| `inplace-residuals` | 1.89 | 2.70 | 8.10 |
+| `fused-rms-modulation` | 1.95 | 2.70 | 8.10 |
+| `fused-rotary-pair` | 1.93 | 2.70 | 8.10 |
+| `phase-modulation` | 1.92 | 2.70 | 8.10 |
+| `frame-modulation` | 1.88 | 2.70 | 8.10 |
+| `feed-forward-1024` | 1.87 | 2.70 | 8.10 |
+| `normalization-1024` | 1.93 | 2.70 | 8.10 |
 
 **Audio conditioning preparation**
 
 | Configuration | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| `vmm-fast-control` | 0.41 | 2.71 | 6.85 |
-| `rope-reuse` | 0.44 | 2.71 | 6.85 |
-| `compact-timesteps` | 0.40 | 2.71 | 6.85 |
-| `inplace-residuals` | 0.40 | 2.71 | 6.85 |
-| `fused-rms-modulation` | 0.39 | 2.71 | 6.85 |
-| `fused-rotary-pair` | 0.40 | 2.71 | 6.85 |
-| `phase-modulation` | 0.45 | 2.71 | 6.85 |
-| `frame-modulation` | 0.44 | 2.71 | 6.85 |
-| `feed-forward-1024` | 0.43 | 2.71 | 6.85 |
-| `normalization-1024` | 0.46 | 2.71 | 6.85 |
+| VMM Fast control (runtime session) | 0.40 | 2.71 | 6.86 |
+| `rope-reuse` | 0.43 | 2.71 | 6.85 |
+| `compact-timesteps` | 0.43 | 2.71 | 6.85 |
+| `inplace-residuals` | 0.39 | 2.71 | 6.86 |
+| `fused-rms-modulation` | 0.41 | 2.71 | 6.85 |
+| `fused-rotary-pair` | 0.41 | 2.71 | 6.86 |
+| `phase-modulation` | 0.40 | 2.71 | 6.85 |
+| `frame-modulation` | 0.39 | 2.71 | 6.86 |
+| `feed-forward-1024` | 0.40 | 2.71 | 6.86 |
+| `normalization-1024` | 0.40 | 2.71 | 6.86 |
 
 **Transformer load and preparation**
 
 | Configuration | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| `vmm-fast-control` | 1.06 | 2.71 | 6.83 |
-| `rope-reuse` | 1.26 | 2.71 | 7.01 |
-| `compact-timesteps` | 1.28 | 2.71 | 7.01 |
-| `inplace-residuals` | 1.17 | 2.71 | 7.01 |
-| `fused-rms-modulation` | 1.22 | 2.71 | 7.01 |
-| `fused-rotary-pair` | 1.27 | 2.71 | 7.01 |
-| `phase-modulation` | 1.38 | 2.71 | 7.01 |
-| `frame-modulation` | 1.39 | 2.71 | 7.01 |
-| `feed-forward-1024` | 1.34 | 2.71 | 7.01 |
-| `normalization-1024` | 1.46 | 2.71 | 7.01 |
+| VMM Fast control (runtime session) | 1.41 | 2.71 | 6.84 |
+| `rope-reuse` | 1.70 | 2.71 | 7.01 |
+| `compact-timesteps` | 1.61 | 2.71 | 7.01 |
+| `inplace-residuals` | 1.42 | 2.71 | 7.02 |
+| `fused-rms-modulation` | 1.57 | 2.71 | 7.01 |
+| `fused-rotary-pair` | 1.57 | 2.71 | 7.02 |
+| `phase-modulation` | 1.60 | 2.71 | 7.01 |
+| `frame-modulation` | 1.43 | 2.71 | 7.02 |
+| `feed-forward-1024` | 1.43 | 2.71 | 7.02 |
+| `normalization-1024` | 1.56 | 2.71 | 7.02 |
 
 **Transformer attachment**
 
 | Configuration | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| `vmm-fast-control` | 7.46 | 2.71 | 8.78 |
-| `rope-reuse` | 7.60 | 2.71 | 8.73 |
-| `compact-timesteps` | 7.47 | 2.71 | 9.17 |
-| `inplace-residuals` | 7.07 | 2.71 | 8.89 |
-| `fused-rms-modulation` | 8.11 | 2.71 | 9.05 |
-| `fused-rotary-pair` | 7.22 | 2.71 | 8.88 |
-| `phase-modulation` | 7.71 | 2.71 | 8.74 |
-| `frame-modulation` | 7.29 | 2.71 | 9.08 |
-| `feed-forward-1024` | 7.80 | 2.71 | 9.19 |
-| `normalization-1024` | 7.36 | 2.71 | 9.04 |
+| VMM Fast control (runtime session) | 11.07 | 2.73 | 32.96 |
+| `rope-reuse` | 11.58 | 2.73 | 33.15 |
+| `compact-timesteps` | 11.29 | 2.73 | 33.14 |
+| `inplace-residuals` | 11.04 | 2.73 | 33.15 |
+| `fused-rms-modulation` | 11.11 | 2.73 | 33.13 |
+| `fused-rotary-pair` | 11.29 | 2.73 | 33.15 |
+| `phase-modulation` | 11.23 | 2.73 | 33.15 |
+| `frame-modulation` | 11.15 | 2.73 | 33.14 |
+| `feed-forward-1024` | 11.31 | 2.73 | 33.15 |
+| `normalization-1024` | 11.22 | 2.73 | 33.14 |
 
 </details>
 
@@ -1465,139 +1387,138 @@ Each case adds one feature to its predecessor. These observations have their own
 
 | Configuration | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| `vmm-fast-control` | 1.19 | 5.74 | 8.18 |
-| `rope-reuse` | 1.27 | 5.75 | 8.46 |
-| `compact-timesteps` | 1.24 | 5.42 | 8.32 |
-| `inplace-residuals` | 1.16 | 5.02 | 8.32 |
-| `fused-rms-modulation` | 1.22 | 5.02 | 8.29 |
-| `fused-rotary-pair` | 1.19 | 5.02 | 8.28 |
-| `phase-modulation` | 1.18 | 4.00 | 8.31 |
-| `frame-modulation` | 1.15 | 3.50 | 8.33 |
-| `feed-forward-1024` | 1.23 | 2.99 | 8.37 |
-| `normalization-1024` | 1.17 | 2.99 | 8.32 |
+| VMM Fast control (runtime session) | 1.11 | 6.77 | 8.11 |
+| `rope-reuse` | 1.21 | 5.92 | 8.32 |
+| `compact-timesteps` | 1.17 | 5.07 | 8.36 |
+| `inplace-residuals` | 1.14 | 5.02 | 8.35 |
+| `fused-rms-modulation` | 1.15 | 5.02 | 8.33 |
+| `fused-rotary-pair` | 1.12 | 5.02 | 8.37 |
+| `phase-modulation` | 1.14 | 4.00 | 8.24 |
+| `frame-modulation` | 1.14 | 3.50 | 8.37 |
+| `feed-forward-1024` | 1.11 | 2.99 | 8.26 |
+| `normalization-1024` | 1.14 | 2.99 | 8.35 |
 
 **Cleanup video VAE**
 
 | Configuration | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| `vmm-fast-control` | 0.38 | 6.43 | 9.09 |
-| `rope-reuse` | 0.31 | 6.42 | 11.10 |
-| `compact-timesteps` | 0.31 | 5.82 | 9.08 |
-| `inplace-residuals` | 0.31 | 5.24 | 9.07 |
-| `fused-rms-modulation` | 0.30 | 5.24 | 9.07 |
-| `fused-rotary-pair` | 0.30 | 5.24 | 9.07 |
-| `phase-modulation` | 0.33 | 5.24 | 9.07 |
-| `frame-modulation` | 0.30 | 5.24 | 9.07 |
-| `feed-forward-1024` | 0.33 | 5.24 | 9.07 |
-| `normalization-1024` | 0.31 | 5.24 | 9.06 |
+| VMM Fast control (runtime session) | 0.36 | 6.47 | 11.03 |
+| `rope-reuse` | 0.26 | 5.92 | 9.09 |
+| `compact-timesteps` | 0.32 | 5.82 | 9.08 |
+| `inplace-residuals` | 0.26 | 5.24 | 9.08 |
+| `fused-rms-modulation` | 0.26 | 5.24 | 9.08 |
+| `fused-rotary-pair` | 0.27 | 5.24 | 9.08 |
+| `phase-modulation` | 0.28 | 5.24 | 9.08 |
+| `frame-modulation` | 0.27 | 5.24 | 9.08 |
+| `feed-forward-1024` | 0.26 | 5.24 | 9.08 |
+| `normalization-1024` | 0.26 | 5.24 | 9.08 |
 
 **Load audio VAE**
 
 | Configuration | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| `vmm-fast-control` | 0.19 | 5.15 | 9.15 |
-| `rope-reuse` | 0.15 | 5.08 | 11.16 |
-| `compact-timesteps` | 0.17 | 5.07 | 9.13 |
-| `inplace-residuals` | 0.21 | 5.13 | 9.12 |
-| `fused-rms-modulation` | 0.17 | 5.14 | 9.13 |
-| `fused-rotary-pair` | 0.23 | 5.13 | 9.13 |
-| `phase-modulation` | 0.17 | 5.13 | 9.12 |
-| `frame-modulation` | 0.16 | 5.14 | 9.13 |
-| `feed-forward-1024` | 0.18 | 5.14 | 9.13 |
-| `normalization-1024` | 0.17 | 5.14 | 9.13 |
+| VMM Fast control (runtime session) | 0.14 | 5.09 | 11.10 |
+| `rope-reuse` | 0.17 | 5.14 | 9.14 |
+| `compact-timesteps` | 0.15 | 5.07 | 9.14 |
+| `inplace-residuals` | 0.14 | 5.14 | 9.14 |
+| `fused-rms-modulation` | 0.16 | 5.15 | 9.14 |
+| `fused-rotary-pair` | 0.15 | 5.16 | 9.16 |
+| `phase-modulation` | 0.14 | 5.14 | 9.14 |
+| `frame-modulation` | 0.14 | 5.14 | 9.14 |
+| `feed-forward-1024` | 0.16 | 5.14 | 9.14 |
+| `normalization-1024` | 0.16 | 5.15 | 9.14 |
 
 **Audio VAE decode**
 
 | Configuration | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| `vmm-fast-control` | 0.16 | 5.19 | 9.09 |
-| `rope-reuse` | 0.15 | 5.08 | 11.10 |
-| `compact-timesteps` | 0.18 | 5.07 | 9.08 |
-| `inplace-residuals` | 0.15 | 5.21 | 9.07 |
-| `fused-rms-modulation` | 0.18 | 5.21 | 9.07 |
-| `fused-rotary-pair` | 0.19 | 5.21 | 9.07 |
-| `phase-modulation` | 0.20 | 5.21 | 9.07 |
-| `frame-modulation` | 0.18 | 5.21 | 9.07 |
-| `feed-forward-1024` | 0.21 | 5.21 | 9.07 |
-| `normalization-1024` | 0.18 | 5.21 | 9.07 |
+| VMM Fast control (runtime session) | 0.03 | 5.09 | 11.03 |
+| `rope-reuse` | 0.05 | 5.18 | 9.09 |
+| `compact-timesteps` | 0.03 | 5.07 | 9.08 |
+| `inplace-residuals` | 0.05 | 5.18 | 9.08 |
+| `fused-rms-modulation` | 0.05 | 5.18 | 9.08 |
+| `fused-rotary-pair` | 0.06 | 5.18 | 9.08 |
+| `phase-modulation` | 0.05 | 5.18 | 9.08 |
+| `frame-modulation` | 0.06 | 5.18 | 9.08 |
+| `feed-forward-1024` | 0.06 | 5.18 | 9.08 |
+| `normalization-1024` | 0.06 | 5.18 | 9.08 |
 
 **Cleanup audio VAE**
 
 | Configuration | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| `vmm-fast-control` | 0.24 | 5.19 | 9.09 |
-| `rope-reuse` | 0.27 | 5.08 | 11.10 |
-| `compact-timesteps` | 0.23 | 5.07 | 9.08 |
-| `inplace-residuals` | 0.27 | 5.19 | 9.07 |
-| `fused-rms-modulation` | 0.28 | 5.19 | 9.07 |
-| `fused-rotary-pair` | 0.37 | 5.19 | 9.07 |
-| `phase-modulation` | 0.30 | 5.19 | 9.07 |
-| `frame-modulation` | 0.33 | 5.19 | 9.07 |
-| `feed-forward-1024` | 0.29 | 5.19 | 9.07 |
-| `normalization-1024` | 0.28 | 5.19 | 9.07 |
+| VMM Fast control (runtime session) | 0.25 | 5.09 | 11.03 |
+| `rope-reuse` | 0.23 | 5.17 | 9.09 |
+| `compact-timesteps` | 0.22 | 5.07 | 9.08 |
+| `inplace-residuals` | 0.23 | 5.19 | 9.08 |
+| `fused-rms-modulation` | 0.23 | 5.19 | 9.08 |
+| `fused-rotary-pair` | 0.23 | 5.19 | 9.08 |
+| `phase-modulation` | 0.25 | 5.19 | 9.08 |
+| `frame-modulation` | 0.26 | 5.19 | 9.08 |
+| `feed-forward-1024` | 0.23 | 5.19 | 9.08 |
+| `normalization-1024` | 0.22 | 5.19 | 9.08 |
 
 **Load vocoder**
 
 | Configuration | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| `vmm-fast-control` | 0.66 | 5.19 | 9.09 |
-| `rope-reuse` | 0.72 | 5.08 | 11.10 |
-| `compact-timesteps` | 0.65 | 5.07 | 9.08 |
-| `inplace-residuals` | 0.72 | 5.09 | 9.07 |
-| `fused-rms-modulation` | 0.65 | 5.10 | 9.07 |
-| `fused-rotary-pair` | 0.77 | 5.10 | 9.07 |
-| `phase-modulation` | 0.65 | 5.10 | 9.07 |
-| `frame-modulation` | 0.75 | 5.10 | 9.07 |
-| `feed-forward-1024` | 0.66 | 5.10 | 9.07 |
-| `normalization-1024` | 0.65 | 5.10 | 9.07 |
+| VMM Fast control (runtime session) | 0.64 | 5.09 | 11.03 |
+| `rope-reuse` | 0.59 | 5.07 | 9.09 |
+| `compact-timesteps` | 0.57 | 5.07 | 9.08 |
+| `inplace-residuals` | 0.61 | 5.09 | 9.08 |
+| `fused-rms-modulation` | 0.59 | 5.10 | 9.08 |
+| `fused-rotary-pair` | 0.59 | 5.10 | 9.08 |
+| `phase-modulation` | 0.58 | 5.10 | 9.08 |
+| `frame-modulation` | 0.60 | 5.10 | 9.08 |
+| `feed-forward-1024` | 0.60 | 5.10 | 9.08 |
+| `normalization-1024` | 0.60 | 5.10 | 9.08 |
 
 **Vocoder**
 
 | Configuration | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| `vmm-fast-control` | 0.78 | 5.19 | 7.25 |
-| `rope-reuse` | 0.79 | 5.08 | 7.32 |
-| `compact-timesteps` | 0.82 | 5.08 | 7.23 |
-| `inplace-residuals` | 0.64 | 5.24 | 7.23 |
-| `fused-rms-modulation` | 0.60 | 5.24 | 7.23 |
-| `fused-rotary-pair` | 0.86 | 5.24 | 7.24 |
-| `phase-modulation` | 0.63 | 5.24 | 7.24 |
-| `frame-modulation` | 0.82 | 5.24 | 7.23 |
-| `feed-forward-1024` | 0.66 | 5.24 | 7.23 |
-| `normalization-1024` | 0.61 | 5.24 | 7.23 |
+| VMM Fast control (runtime session) | 0.61 | 5.09 | 7.25 |
+| `rope-reuse` | 0.60 | 5.26 | 7.24 |
+| `compact-timesteps` | 0.58 | 5.07 | 7.24 |
+| `inplace-residuals` | 0.59 | 5.24 | 7.24 |
+| `fused-rms-modulation` | 0.60 | 5.24 | 7.24 |
+| `fused-rotary-pair` | 0.59 | 5.24 | 7.24 |
+| `phase-modulation` | 0.59 | 5.24 | 7.24 |
+| `frame-modulation` | 0.60 | 5.24 | 7.24 |
+| `feed-forward-1024` | 0.60 | 5.24 | 7.24 |
+| `normalization-1024` | 0.60 | 5.24 | 7.24 |
 
 **Cleanup vocoder**
 
 | Configuration | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| `vmm-fast-control` | 0.29 | 5.19 | 7.25 |
-| `rope-reuse` | 0.25 | 5.08 | 7.32 |
-| `compact-timesteps` | 0.25 | 5.08 | 7.24 |
-| `inplace-residuals` | 0.30 | 5.24 | 7.24 |
-| `fused-rms-modulation` | 0.30 | 5.24 | 7.23 |
-| `fused-rotary-pair` | 0.32 | 5.24 | 7.24 |
-| `phase-modulation` | 0.30 | 5.24 | 7.24 |
-| `frame-modulation` | 0.32 | 5.24 | 7.23 |
-| `feed-forward-1024` | 0.30 | 5.24 | 7.23 |
-| `normalization-1024` | 0.32 | 5.24 | 7.23 |
+| VMM Fast control (runtime session) | 0.26 | 5.09 | 7.25 |
+| `rope-reuse` | 0.28 | 5.26 | 7.25 |
+| `compact-timesteps` | 0.23 | 5.07 | 7.24 |
+| `inplace-residuals` | 0.25 | 5.24 | 7.24 |
+| `fused-rms-modulation` | 0.24 | 5.24 | 7.24 |
+| `fused-rotary-pair` | 0.25 | 5.24 | 7.24 |
+| `phase-modulation` | 0.25 | 5.24 | 7.24 |
+| `frame-modulation` | 0.25 | 5.24 | 7.24 |
+| `feed-forward-1024` | 0.25 | 5.24 | 7.24 |
+| `normalization-1024` | 0.25 | 5.24 | 7.24 |
 
 **Save video**
 
 | Configuration | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| `vmm-fast-control` | 2.38 | 5.07 | 8.43 |
-| `rope-reuse` | 2.00 | 5.08 | 8.50 |
-| `compact-timesteps` | 2.04 | 5.08 | 8.41 |
-| `inplace-residuals` | 2.33 | 5.08 | 8.42 |
-| `fused-rms-modulation` | 2.18 | 5.08 | 8.42 |
-| `fused-rotary-pair` | 2.29 | 5.08 | 8.42 |
-| `phase-modulation` | 2.31 | 5.08 | 8.42 |
-| `frame-modulation` | 2.60 | 5.08 | 8.41 |
-| `feed-forward-1024` | 2.37 | 5.08 | 8.41 |
-| `normalization-1024` | 2.46 | 5.08 | 8.41 |
+| VMM Fast control (runtime session) | 1.95 | 5.09 | 8.43 |
+| `rope-reuse` | 1.92 | 5.07 | 8.42 |
+| `compact-timesteps` | 2.00 | 5.07 | 8.42 |
+| `inplace-residuals` | 2.02 | 5.08 | 8.42 |
+| `fused-rms-modulation` | 2.02 | 5.08 | 8.42 |
+| `fused-rotary-pair` | 2.02 | 5.08 | 8.42 |
+| `phase-modulation` | 2.02 | 5.08 | 8.42 |
+| `frame-modulation` | 2.04 | 5.08 | 8.42 |
+| `feed-forward-1024` | 2.05 | 5.08 | 8.42 |
+| `normalization-1024` | 2.03 | 5.08 | 8.42 |
 
 </details>
-
 
 <a id="linux-cumulative-model-features"></a>
 
