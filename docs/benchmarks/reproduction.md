@@ -17,18 +17,19 @@ checkpoint revision from the standard Hugging Face cache (`HF_HUB_CACHE`, or
 revision when it is missing; the measured run itself stays offline. To use a
 checkpoint stored elsewhere, pass its folder with `--checkpoint`.
 Video recipes also need FFmpeg, FFprobe and the conditioning files distributed
-under `benchmarks/inputs/`. The eight-second LTX Video recipe uses
-`benchmarks/inputs/ltx23-video-5s/man_guitar.png` and
-`benchmarks/inputs/ltx23-video-5s/diff_vocal_song.mp3`; the directory name is
-retained for the shared inputs, not the measured video duration.
+under `benchmarks/inputs/`, in a folder named after the recipe. The LTX Video
+recipe uses `benchmarks/inputs/ltx23-video-8s/man_guitar.png` and
+`benchmarks/inputs/ltx23-video-8s/diff_vocal_song.mp3`.
 See the [hardware notes](hardware.md) and
 [runtimes and presets](../user/presets.md) for the scope of the published results.
 
 | Recipe | Workload |
 | --- | --- |
-| `ltx23-image` | BF16, 1280×704, eight steps, seed 43 |
-| `qwen-image21` | Base BF16, 1024×1024, 20 steps, seed 42 |
-| `ltx23-video-8s` | BF16, 1280×704, eight seconds, 193 frames at 24 fps, eight steps, seed 43, image and audio conditioning |
+| `ltx23-image` | LTX 2.3 image, BF16, 1280×704, eight steps, seed 43 |
+| `qwen-image21` | Qwen Image 2.1 Base, BF16, 1024×1024, 20 steps, seed 42 |
+| `sdxl` | Stable Diffusion XL, BF16, 1024×1024, 30 steps, CFG 7.5, seed 42 |
+| `ltx23-video-8s` | LTX 2.3 video, BF16, 1280×704, eight seconds, 193 frames at 24 fps, eight steps, seed 43, image and audio conditioning |
+| `minimax-h3-1280` | MiniMax-H3 video with audio, BF16, 1280×704, 124 frames, 20 grid points, seed 2236370900 |
 
 These are the current measured workloads. The controller's nominal VRAM setting
 is not a limit on total GPU memory, and a published result does not guarantee
@@ -36,7 +37,36 @@ that a recipe fits another machine.
 
 ## Choose a series and preview its commands
 
-List the cases available for the selected platform, model and family:
+`--recipe` selects the workload and `--family` the comparison. Running the
+controller without a valid `--recipe` prints the available recipes. The
+families and cases of each recipe are:
+
+| Recipe | Family | Cases |
+| --- | --- | --- |
+| `ltx23-image` | `runtime` | `official-leaf`, `one-shot-fast`, `low-ram-safe`, `low-ram-safe-pre-vae-purge`, `nvme-baseline`, `vmm-fast` |
+| | `attention` | `official-leaf`, `cudnn-sdpa`, `flash-attn2` |
+| | `precision` | `sdnq-int4-leaf`, `sdnq-int4-ddo` |
+| | `components` | `vmm-fast`, `nvme-baseline` |
+| | `reuse` | `warm-process` |
+| `qwen-image21` | `runtime` | `official-leaf`, `one-shot-fast`, `low-ram-safe`, `nvme-baseline`, `vmm-fast` |
+| | `attention` | `official-leaf`, `cudnn-sdpa` |
+| | `precision` | `sdnq-int4-leaf`, `sdnq-int4-ddo` |
+| | `components` | `vmm-fast`, `nvme-baseline` |
+| | `model-features` | `vmm-fast-control`, `single-frame`, `residual-alias`, `direct-padding`, `bands-256`, `bands-128`, `bands-256-no-direct-padding`, `bands-128-no-direct-padding`, `tiling-only` |
+| `sdxl` | `runtime` | `official-resident`, `official-leaf`, `official-leaf-record-stream`, `one-shot-fast`, `vmm-fast` |
+| `ltx23-video-8s` | `runtime` | `official-leaf`, `one-shot-fast`, `low-ram-safe`, `vmm-fast` |
+| | `attention` | `cudnn-sdpa`, `flash-attn2`, `sol-attn` |
+| | `precision` | `int8-g128`, `int8-g128-flash-attn2`, `int8-g128-sol-attn`, `fp8-weight-only`, `sdnq-int4-leaf`, `sdnq-int4-ddo` |
+| | `model-features` | `rope-reuse`, `compact-timesteps`, `inplace-residuals`, `fused-rms-modulation`, `fused-rotary-pair`, `phase-modulation`, `frame-modulation`, `feed-forward-1024`, `normalization-1024` |
+| `minimax-h3-1280` | `runtime` | `official-leaf`, `vmm-fast` |
+| | `model-features` | `exact-recipe`, `exact-recipe-int8`, `fast-recipe`, `fast-recipe-int8` |
+| | `attention` | `fast-recipe-sage`, `fast-recipe-sol-attn`, `fast-recipe-int8-sage`, `fast-recipe-int8-sol-attn` |
+| | `precision` | `sdnq-int8-exact`, `sdnq-int8-fast` |
+| | `reference` | `ref2va-exact`, `ref2va-exact-int8` (needs your reference media) |
+
+This is the Windows list; some cases depend on the platform. `--list-cases`
+prints the cases of one recipe and family for the selected platform, with what
+each one runs:
 
 ```shell
 python -B benchmarks/run_benchmark.py --platform windows --recipe ltx23-image --family runtime --list-cases

@@ -4,26 +4,21 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import csv
 import ctypes
-from datetime import datetime
 import hashlib
 import json
 import math
 import os
 from pathlib import Path
-import shlex
 import shutil
 import subprocess
 import sys
-from uuid import uuid4
 
 
 BENCHMARK_DIR = Path(__file__).resolve().parent
 ROOT = BENCHMARK_DIR.parent
-RECIPE = "ltx23-video-5s"
 PRESSURE_RECIPE = "ltx23-video-8s"
-CASE = "sdpa-baseline"
+FIXTURES_DIR = BENCHMARK_DIR / "inputs" / PRESSURE_RECIPE
 OFFICIAL_LEAF_CASE = "official-leaf"
-PRESSURE_CASES = (OFFICIAL_LEAF_CASE, "one-shot-fast")
 VIDEO_RUNTIME_CASES = (OFFICIAL_LEAF_CASE, "one-shot-fast", "low-ram-safe", "vmm-fast")
 WSL_VIDEO_RUNTIME_CASES = (OFFICIAL_LEAF_CASE, "wsl-compat", "vmm-fast")
 LINUX_VIDEO_RUNTIME_CASES = (OFFICIAL_LEAF_CASE, "one-shot-fast", "low-ram-safe", "vmm-fast")
@@ -38,9 +33,6 @@ FP8_CASE = "fp8-weight-only"
 INT8_CASES = {"int8-g128": "default", "int8-g128-flash-attn2": "flash-attn2", "int8-g128-sol-attn": "sol-attn"}
 INT8_KERNEL_SOURCES = ("kernels/int8_quant/__init__.py", "kernels/int8_quant/triton_g128.py")
 VIDEO_BLOCKS_REVISION = "93ef5baeeeb53e38eeff344138f23a22d2f98bfc"
-NORMALIZATION_CASE = "sdpa-normalization-1024"
-REFERENCE_CASE = "sdpa-reference-5s"
-FAMILIES = ("runtime", "model-features", "attention")
 RUNTIME_VARIANTS = {
     OFFICIAL_LEAF_CASE: ("linear", "diffusers_leaf_offload_compat"),
     "one-shot-fast": ("linear", "one_shot_fast"),
@@ -50,15 +42,9 @@ RUNTIME_VARIANTS = {
     "nvme-baseline": ("vmm", "nvme_baseline"),
     "vmm-fast-reclaim": ("vmm", "auto"),
 }
-CASES = {
-    CASE: {"families": FAMILIES, "role": "control", "control_case": CASE},
-    **{case: {"families": ("runtime",), "role": "control" if case == OFFICIAL_LEAF_CASE else "comparison",
-              "control_case": CASE if case == "vmm-fast-reclaim" else OFFICIAL_LEAF_CASE,
-              "status": "available" if case == OFFICIAL_LEAF_CASE else "preview-only"}
-       for case in RUNTIME_VARIANTS},
-    NORMALIZATION_CASE: {"families": ("model-features",), "role": "isolated", "control_case": CASE},
-    REFERENCE_CASE: {"families": (), "role": "diagnostic", "control_case": None},
-}
+CASES = {case: {"families": ("runtime",), "role": "control" if case == OFFICIAL_LEAF_CASE else "comparison",
+                "control_case": OFFICIAL_LEAF_CASE}
+         for case in RUNTIME_VARIANTS}
 SNAPSHOT = "f070fb11c2af41e90ad9012d1f495b5131753a4d"
 CAPACITIES = (8, 12, 16, 24, 32, 40, 80)
 PURGES = ("before-run", "after-text-encoder", "before-transformer", "after-run")
@@ -83,68 +69,16 @@ def disabled_purge_environment(purges):
             for phase, enabled in purges.items() if not enabled}
 
 
-def parse_args():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--platform", choices=("windows", "linux", "wsl"))
-    parser.add_argument("--recipe", choices=(RECIPE, PRESSURE_RECIPE), default=RECIPE)
-    parser.add_argument("--case", choices=CASES, default=CASE)
-    parser.add_argument("--family", choices=FAMILIES, help="Comparison family for this run.")
-    parser.add_argument("--list-cases", action="store_true", help="List available plans without running them.")
-    parser.add_argument("--vram-gib", type=int, choices=CAPACITIES)
-    parser.add_argument("--checkpoint", type=Path)
-    parser.add_argument("--fixtures-dir", type=Path, default=BENCHMARK_DIR / "inputs" / RECIPE,
-                        help="Local conditioning files. See docs/benchmarks/reproduction.md.")
-    parser.add_argument("--custom-blocks", type=Path,
-                        default=ROOT / "modular_diffusers/custom_blocks/ltx2_video")
-    parser.add_argument("--output-root", type=Path, default=ROOT / "outputs" / "benchmarks")
-    parser.add_argument("--execute", action="store_true", help="Run the reviewed plan once.")
-    args = parser.parse_args()
-    if args.recipe == PRESSURE_RECIPE and not args.list_cases and args.case not in PRESSURE_CASES:
-        parser.error(f"The 8-second recipe supports these cases: {', '.join(PRESSURE_CASES)}.")
-    if args.list_cases:
-        if args.execute:
-            parser.error("--list-cases cannot be used with --execute.")
-        print(json.dumps({"recipe": args.recipe, "cases": {
-            case: metadata for case, metadata in CASES.items()
-            if (args.family is None or args.family in metadata["families"])
-            and (args.recipe != PRESSURE_RECIPE or case in PRESSURE_CASES)
-        }}, indent=2))
-        parser.exit()
-    if args.platform is None:
-        parser.error("--platform is required to plan or execute a run.")
-    if args.case in RUNTIME_VARIANTS and (args.platform != "windows"
-            or (args.execute and args.case != OFFICIAL_LEAF_CASE)):
-        parser.error("This runtime case is available only as a Windows preview pending review.")
-    families = CASES[args.case]["families"]
-    if args.family is not None and args.family not in families:
-        parser.error(f"{args.case} is not available in the {args.family} family.")
-    if args.family is None and families:
-        args.family = families[0]
-    if args.vram_gib is None:
-        try:
-            args.vram_gib = int(input(f"Nominal VRAM in GiB {CAPACITIES} [8]: ") or "8") if sys.stdin.isatty() else 8
-        except ValueError:
-            parser.error("VRAM capacity must be an integer.")
-    if args.vram_gib not in CAPACITIES:
-        parser.error(f"Choose a VRAM capacity from {CAPACITIES}.")
-    return args
-
-
 def build_plan(args, *, video_decoder="streaming-tiles", profile_managed=False):
     platform = current_platform()
     if platform != args.platform:
         raise ValueError(f"Requested platform {args.platform} does not match {platform}.")
     elevated = bool(ctypes.windll.shell32.IsUserAnAdmin()) if platform == "windows" else None
     official_leaf = args.case == OFFICIAL_LEAF_CASE
-    seconds = 8 if args.recipe == PRESSURE_RECIPE else 5
+    seconds = 8
     frame_rate = 24
     purges = {phase: not official_leaf and bool(elevated) and phase in ("before-run", "before-transformer")
               for phase in PURGES}
-    reference = args.case == REFERENCE_CASE
-    if reference:
-        if platform != "windows" or not elevated or args.vram_gib != 8:
-            raise ValueError("The reference requires elevated Windows and the 8 GiB profile.")
-        purges["before-run"] = False
     checkpoint = args.checkpoint
     if checkpoint is None:
         from huggingface_hub import constants
@@ -156,7 +90,6 @@ def build_plan(args, *, video_decoder="streaming-tiles", profile_managed=False):
     backend, preset = RUNTIME_VARIANTS.get(args.case, ("vmm", "auto"))
     runner = ("run_diffusers_leaf.py" if official_leaf else "run_dynamic_modular_distilled.py"
               if backend == "linear" else "run_dynamic_modular_vmm_distilled.py")
-    normalization_chunk = "1024" if args.case in (NORMALIZATION_CASE, REFERENCE_CASE) else "0"
     command = [
         sys.executable, "-B", "-u", str(ROOT / "scripts/ltx2_video" / runner),
     ]
@@ -183,9 +116,7 @@ def build_plan(args, *, video_decoder="streaming-tiles", profile_managed=False):
         "--prompt", "the man plays the guitar and sings on an old western town",
         "--width", "1280", "--height", "704", "--seconds", str(seconds), "--frame-rate", str(frame_rate),
         "--steps", "8", "--seed", "43", "--video-self-attention", "default",
-        "--feed-forward-chunk-size", "1024" if reference else "0",
-        "--normalization-chunk-size", normalization_chunk,
-        "--reuse-rotary-embeddings" if reference else "--no-reuse-rotary-embeddings",
+        "--feed-forward-chunk-size", "0", "--normalization-chunk-size", "0", "--no-reuse-rotary-embeddings",
     ))
     if backend == "vmm":
         command.append("--ddo-vmm-execution-backing-reclaim" if args.case == "vmm-fast-reclaim"
@@ -199,8 +130,6 @@ def build_plan(args, *, video_decoder="streaming-tiles", profile_managed=False):
     else:
         command.extend(("--no-phase-modulation", "--no-compact-timesteps", "--no-inplace-residuals"))
     command.append("--save-metrics")
-    if reference:
-        command.extend(("--phase-modulation", "--compact-timesteps", "--inplace-residuals"))
     if not official_leaf:
         command.extend(f"--purge-{phase}" for phase, enabled in purges.items() if enabled)
     return {
@@ -970,13 +899,13 @@ def video_runtime_main(suite):
             control_args = argparse.Namespace(**{**vars(args), "family": "runtime", "case": "vmm-fast",
                                                 "attention_runtime": None})
             control_args.custom_blocks = args.custom_blocks or ROOT / "modular_diffusers/custom_blocks/ltx2_video"
-            control_args.fixtures_dir = args.fixtures_dir or BENCHMARK_DIR / "inputs" / RECIPE
+            control_args.fixtures_dir = args.fixtures_dir or FIXTURES_DIR
             control_plan = video_runtime_plan(control_args)
             previous = {"identity": {"plan": control_plan}}
         plan = video_attention_plan(args, previous)
     else:
         args.custom_blocks = args.custom_blocks or ROOT / "modular_diffusers/custom_blocks/ltx2_video"
-        args.fixtures_dir = args.fixtures_dir or BENCHMARK_DIR / "inputs" / RECIPE
+        args.fixtures_dir = args.fixtures_dir or FIXTURES_DIR
         plan = (video_int8_plan(args) if int8 else video_fp8_plan(args) if precision
                 else video_runtime_plan(args))
     if args.preflight and args.execute:
@@ -1141,25 +1070,8 @@ def main():
             return
         image_suite.main(run_with_live_logs)
         return
-    args = parse_args()
-    plan = build_plan(args)
-    parent = args.output_root.resolve() / args.platform / args.recipe
-    prefix = f"{args.case}-{datetime.now():%Y%m%d-%H%M%S}-"
-    if args.execute:
-        parent.mkdir(parents=True, exist_ok=True)
-        directory = parent / f"{prefix}{uuid4().hex}"
-        # Keep the output parent's access permissions for benchmark reports.
-        directory.mkdir()
-    else:
-        directory = parent / f"{prefix}<run-id>"
-    plan["command"] += ["--output-dir", str(directory)]
-    print(json.dumps(plan, indent=2), flush=True)
-    render = subprocess.list2cmdline if args.platform == "windows" else shlex.join
-    print(render(plan["command"]), flush=True)
-    if args.execute:
-        print(f"Capture directory: {directory}", flush=True)
-        execute(plan, directory)
-        print(directory / "summary.csv")
+    recipes = (PRESSURE_RECIPE, minimax_suite.RECIPE, *image_suite.RECIPES)
+    selector.error(f"Select --recipe: {', '.join(recipes)}; add --list-cases to see the cases of each --family.")
 
 
 if __name__ == "__main__":

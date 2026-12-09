@@ -97,7 +97,7 @@ def build_plan(suite, video, args):
                                      "component_reference_manifest": None})
     if args.recipe == VIDEO:
         base_args.custom_blocks = args.custom_blocks or suite.ROOT / "modular_diffusers/custom_blocks/ltx2_video"
-        base_args.fixtures_dir = args.fixtures_dir or suite.ROOT / "benchmarks/inputs/ltx23-video-5s"
+        base_args.fixtures_dir = args.fixtures_dir or suite.ROOT / "benchmarks/inputs/ltx23-video-8s"
         plan = video.video_runtime_plan(base_args)
         for stage in plan["cases"]["vmm-fast"]["stages"]:
             stage["command"][3] = str(suite.ROOT / "scripts/ltx2_video/run_model_features_distilled.py")
@@ -412,7 +412,7 @@ def main(suite, video, run):
                                             "attention_runtime": None, "profile_file": None,
                                             "expandable_segments": False})
         control_args.custom_blocks = args.custom_blocks or suite.ROOT / "modular_diffusers/custom_blocks/ltx2_video"
-        control_args.fixtures_dir = args.fixtures_dir or suite.ROOT / "benchmarks/inputs/ltx23-video-5s"
+        control_args.fixtures_dir = args.fixtures_dir or suite.ROOT / "benchmarks/inputs/ltx23-video-8s"
         control_plan = video.video_runtime_plan(control_args)
         control_plan["ffprobe"] = plan["ffprobe"]
         control_plan["environment_overrides"]["DDO_RUNNER_FFMPEG_BIN"] = plan["environment_overrides"][

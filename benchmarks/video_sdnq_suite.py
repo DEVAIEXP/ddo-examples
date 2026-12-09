@@ -27,7 +27,7 @@ def build_plan(suite, args):
     checkpoint = args.checkpoint or suite.hub_snapshot("OzzyGT/LTX-2.3-Distilled-1.1", SNAPSHOT)
     packed = args.sdnq_model_path or suite.hub_snapshot(MODEL, REVISION)
     blocks = args.custom_blocks or suite.ROOT / "modular_diffusers/custom_blocks/ltx2_video"
-    fixtures = suite.ROOT / "benchmarks/inputs/ltx23-video-5s"
+    fixtures = suite.ROOT / "benchmarks/inputs/ltx23-video-8s"
     image, audio = fixtures / "man_guitar.png", fixtures / "diff_vocal_song.mp3"
     command = [sys.executable, "-B", "-u", str(suite.ROOT / "scripts/ltx2_video/run_dynamic_modular_sdnq_distilled.py"),
                "--distilled-model", str(checkpoint), "--model-path", str(packed), "--bits", "4",

@@ -43,7 +43,7 @@ for the measured routes and component settings.
 python -B scripts/ltx2_video/run_diffusers_leaf.py `
   --no-phase-modulation --no-compact-timesteps --no-inplace-residuals `
   --custom-blocks modular_diffusers/custom_blocks/ltx2_video `
-  --image benchmarks/inputs/ltx23-video-5s/man_guitar.png --audio benchmarks/inputs/ltx23-video-5s/diff_vocal_song.mp3 `
+  --image benchmarks/inputs/ltx23-video-8s/man_guitar.png --audio benchmarks/inputs/ltx23-video-8s/diff_vocal_song.mp3 `
   --use-audio-condition --prompt 'the man plays the guitar and sings on an old western town' `
   --width 1280 --height 704 --seconds 8 --frame-rate 24 --steps 8 --seed 43 `
   --video-self-attention default --feed-forward-chunk-size 0 --normalization-chunk-size 0 --no-reuse-rotary-embeddings `
@@ -65,7 +65,7 @@ python -B scripts/ltx2_video/run_dynamic_modular_vmm_distilled.py `
   --text-encoder-native-vmm --text-encoder-vmm-resident-weight-budget-gb 4 --purge-before-transformer `
   --build-ddo-profile `
   --custom-blocks modular_diffusers/custom_blocks/ltx2_video `
-  --image benchmarks/inputs/ltx23-video-5s/man_guitar.png --audio benchmarks/inputs/ltx23-video-5s/diff_vocal_song.mp3 `
+  --image benchmarks/inputs/ltx23-video-8s/man_guitar.png --audio benchmarks/inputs/ltx23-video-8s/diff_vocal_song.mp3 `
   --use-audio-condition --prompt 'the man plays the guitar and sings on an old western town' `
   --width 1280 --height 704 --seconds 8 --frame-rate 24 --steps 3 --seed 43 `
   --video-self-attention default --feed-forward-chunk-size 0 --normalization-chunk-size 0 --no-reuse-rotary-embeddings `
@@ -80,7 +80,7 @@ python -B scripts/ltx2_video/run_dynamic_modular_vmm_distilled.py `
   --ddo-vmm-total-staging-gb 1.5 --ddo-vmm-source-cache-gb 24.625 --ddo-vmm-source-registered-gb 24.625 `
   --text-encoder-native-vmm --text-encoder-vmm-resident-weight-budget-gb 4 --purge-before-transformer `
   --custom-blocks modular_diffusers/custom_blocks/ltx2_video `
-  --image benchmarks/inputs/ltx23-video-5s/man_guitar.png --audio benchmarks/inputs/ltx23-video-5s/diff_vocal_song.mp3 `
+  --image benchmarks/inputs/ltx23-video-8s/man_guitar.png --audio benchmarks/inputs/ltx23-video-8s/diff_vocal_song.mp3 `
   --use-audio-condition --prompt 'the man plays the guitar and sings on an old western town' `
   --width 1280 --height 704 --seconds 8 --frame-rate 24 --steps 8 --seed 43 `
   --video-self-attention default --feed-forward-chunk-size 0 --normalization-chunk-size 0 --no-reuse-rotary-embeddings `
@@ -108,7 +108,7 @@ python -B scripts/ltx2_video/run_dynamic_modular_distilled.py `
   --ddo-backend linear --ddo-preset one_shot_fast --ddo-profile ltx23-video-1280x704-8s-8steps-one-shot-fast `
   --no-phase-modulation --no-compact-timesteps --no-inplace-residuals --purge-before-transformer `
   --custom-blocks modular_diffusers/custom_blocks/ltx2_video `
-  --image benchmarks/inputs/ltx23-video-5s/man_guitar.png --audio benchmarks/inputs/ltx23-video-5s/diff_vocal_song.mp3 `
+  --image benchmarks/inputs/ltx23-video-8s/man_guitar.png --audio benchmarks/inputs/ltx23-video-8s/diff_vocal_song.mp3 `
   --use-audio-condition --prompt 'the man plays the guitar and sings on an old western town' `
   --width 1280 --height 704 --seconds 8 --frame-rate 24 --steps 8 --seed 43 `
   --video-self-attention default --feed-forward-chunk-size 0 --normalization-chunk-size 0 --no-reuse-rotary-embeddings `
@@ -123,7 +123,7 @@ python -B scripts/ltx2_video/run_dynamic_modular_distilled.py `
   --ddo-backend linear --ddo-preset low_ram_safe --ddo-profile ltx23-video-1280x704-8s-8steps-low-ram-safe `
   --no-phase-modulation --no-compact-timesteps --no-inplace-residuals --purge-before-transformer `
   --custom-blocks modular_diffusers/custom_blocks/ltx2_video `
-  --image benchmarks/inputs/ltx23-video-5s/man_guitar.png --audio benchmarks/inputs/ltx23-video-5s/diff_vocal_song.mp3 `
+  --image benchmarks/inputs/ltx23-video-8s/man_guitar.png --audio benchmarks/inputs/ltx23-video-8s/diff_vocal_song.mp3 `
   --use-audio-condition --prompt 'the man plays the guitar and sings on an old western town' `
   --width 1280 --height 704 --seconds 8 --frame-rate 24 --steps 8 --seed 43 `
   --video-self-attention default --feed-forward-chunk-size 0 --normalization-chunk-size 0 --no-reuse-rotary-embeddings `
@@ -198,8 +198,8 @@ checkpoint for auxiliary components. Cached Hub files are reused;
 python -B scripts/ltx2_video/run_dynamic_modular_sdnq_distilled.py `
   --bits 4 --ddo-backend linear --ddo-preset one_shot_fast `
   --custom-blocks modular_diffusers/custom_blocks/ltx2_video `
-  --image benchmarks/inputs/ltx23-video-5s/man_guitar.png `
-  --audio benchmarks/inputs/ltx23-video-5s/diff_vocal_song.mp3 --use-audio-condition `
+  --image benchmarks/inputs/ltx23-video-8s/man_guitar.png `
+  --audio benchmarks/inputs/ltx23-video-8s/diff_vocal_song.mp3 --use-audio-condition `
   --prompt 'the man plays the guitar and sings on an old western town' `
   --width 1280 --height 704 --seconds 8 --frame-rate 24 --steps 8 --seed 43 `
   --video-self-attention default --no-reuse-rotary-embeddings `
@@ -256,7 +256,7 @@ python -B scripts/ltx2_video/run_dynamic_modular_vmm_distilled.py `
   --text-encoder-native-vmm --text-encoder-vmm-resident-weight-budget-gb 4 --purge-before-transformer `
   --int8-transformer `
   --custom-blocks modular_diffusers/custom_blocks/ltx2_video `
-  --image benchmarks/inputs/ltx23-video-5s/man_guitar.png --audio benchmarks/inputs/ltx23-video-5s/diff_vocal_song.mp3 `
+  --image benchmarks/inputs/ltx23-video-8s/man_guitar.png --audio benchmarks/inputs/ltx23-video-8s/diff_vocal_song.mp3 `
   --use-audio-condition --prompt 'the man plays the guitar and sings on an old western town' `
   --width 1280 --height 704 --seconds 8 --frame-rate 24 --steps 8 --seed 43 `
   --video-self-attention sol-attn --feed-forward-chunk-size 0 --normalization-chunk-size 0 --no-reuse-rotary-embeddings `
@@ -297,8 +297,8 @@ python -B scripts/ltx2_video/run_dynamic_modular_vmm_distilled.py \
   --ddo-backend vmm --ddo-preset auto \
   --transformer-fp8-weight-only \
   --custom-blocks modular_diffusers/custom_blocks/ltx2_video \
-  --image benchmarks/inputs/ltx23-video-5s/man_guitar.png \
-  --audio benchmarks/inputs/ltx23-video-5s/diff_vocal_song.mp3 --use-audio-condition \
+  --image benchmarks/inputs/ltx23-video-8s/man_guitar.png \
+  --audio benchmarks/inputs/ltx23-video-8s/diff_vocal_song.mp3 --use-audio-condition \
   --prompt "the man plays the guitar and sings on an old western town" \
   --width 1280 --height 704 --seconds 8 --frame-rate 24 --steps 8 --seed 43 \
   --text-encoder-native-vmm --text-encoder-vmm-resident-weight-budget-gb 4 \
