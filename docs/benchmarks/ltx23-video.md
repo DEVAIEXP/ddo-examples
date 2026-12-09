@@ -146,112 +146,111 @@ and its MP4 differs from SDPA; the user accepted its visual quality. See the
 
 ## Linux — BF16, 8-second pressure workload
 
+For the separate cumulative optimization series on VMM Fast BF16/default SDPA,
+see [model-feature observations](model-features.md#linux-observations).
+That series reuses the `vmm_fast` row below as its no-feature control and does
+not replace this runtime comparison.
+
 LTX 2.3 Distilled BF16, 1280×704, 193 frames at 24 fps, 8 denoising steps,
-seed 43, and guitar image and audio conditioning. The RTX 3060 Ti 8 GiB ran
-with NVIDIA driver 615.71.09, Torch 2.12.1+cu132 and Diffusers 0.41.0.
-Default SDPA and CUDA `exact-streaming` decode were used. Chunking, RoPE
-reuse and fusion, phase modulation, compact timesteps, inplace residuals,
-compilation and standby purge are disabled. See the
-[measurement details](ltx23-video-details.md#linux-leaf).
+seed 43, and guitar image and audio conditioning. The RTX 3060 Ti 8 GiB runs
+used NVIDIA driver 615.71.09 and default PyTorch SDPA. The operator trace was
+off. Chunking, RoPE reuse and fused RoPE, phase modulation, compact timesteps,
+in-place residuals, compilation and standby purge were disabled. All four runs
+used `exact-streaming` video decode on CUDA.
+
+All four rows were measured with DDO 0.1.0rc6, allocator 0.1.0rc6, Torch
+2.12.1+cu132 and Diffusers 0.43.0. The local budget ceiling is a Windows
+control and does not apply on Linux.
 
 #### Full run
 
 | Preset | Transformer runtime | Text encoder route | Video VAE route | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | --- | ---: | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#linux-leaf) (reference) | Official Leaf hooks | Leaf | Resident | 342.96 | 7.62 | 38.13 |
-| [`one_shot_fast`](ltx23-video-details.md#linux-linear) | `linear_runtime` | Leaf | Leaf | 352.56&nbsp;🔴&nbsp;↑ | 7.41&nbsp;🟢&nbsp;↓ | 43.40&nbsp;🔴&nbsp;↑ |
-| [`low_ram_safe`](ltx23-video-details.md#linux-low-ram-safe) | `linear_runtime` | Leaf | Leaf | 344.17&nbsp;🔴&nbsp;↑ | 7.63&nbsp;🔴&nbsp;↑ | 42.04&nbsp;🔴&nbsp;↑ |
-| [`vmm_fast`](ltx23-video-details.md#linux-native) | `vmm_fast_runtime` | Native VMM | Resident | 325.78&nbsp;🟢&nbsp;↓ | 7.69&nbsp;🔴&nbsp;↑ | 33.07&nbsp;🟢&nbsp;↓ |
+| [Official Leaf](ltx23-video-details.md#linux-leaf) (reference) | Official Leaf hooks | Leaf | Resident | 329.11 | 7.41 | 39.29 |
+| [`one_shot_fast`](ltx23-video-details.md#linux-linear) | `linear_runtime` | Leaf | Leaf | 350.74&nbsp;🔴&nbsp;↑ | 7.29&nbsp;🟢&nbsp;↓ | 35.20&nbsp;🟢&nbsp;↓ |
+| [`low_ram_safe`](ltx23-video-details.md#linux-low-ram-safe) | `linear_runtime` | Leaf | Leaf | 346.48&nbsp;🔴&nbsp;↑ | 7.48&nbsp;🔴&nbsp;↑ | 39.70&nbsp;🔴&nbsp;↑ |
+| [`vmm_fast`](ltx23-video-details.md#linux-native) | `vmm_fast_runtime` | Native VMM | Resident | 320.17&nbsp;🟢&nbsp;↓ | 7.69&nbsp;🔴&nbsp;↑ | 33.02&nbsp;🟢&nbsp;↓ |
 
 #### Denoising
 
 | Preset | Latency (s) | Average (s/step) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#linux-leaf) (reference) | 290.26 | 36.28 | 7.62 | 37.90 |
-| [`one_shot_fast`](ltx23-video-details.md#linux-linear) | 274.65&nbsp;🟢&nbsp;↓ | 34.33&nbsp;🟢&nbsp;↓ | 7.41&nbsp;🟢&nbsp;↓ | 29.28&nbsp;🟢&nbsp;↓ |
-| [`low_ram_safe`](ltx23-video-details.md#linux-low-ram-safe) | 296.78&nbsp;🔴&nbsp;↑ | 37.10&nbsp;🔴&nbsp;↑ | 7.63&nbsp;🔴&nbsp;↑ | 42.03&nbsp;🔴&nbsp;↑ |
-| [`vmm_fast`](ltx23-video-details.md#linux-native) | 274.26&nbsp;🟢&nbsp;↓ | 34.28&nbsp;🟢&nbsp;↓ | 7.69&nbsp;🔴&nbsp;↑ | 33.07&nbsp;🟢&nbsp;↓ |
+| [Official Leaf](ltx23-video-details.md#linux-leaf) (reference) | 283.65 | 35.46 | 7.41 | 39.28 |
+| [`one_shot_fast`](ltx23-video-details.md#linux-linear) | 272.50&nbsp;🟢&nbsp;↓ | 34.06&nbsp;🟢&nbsp;↓ | 7.29&nbsp;🟢&nbsp;↓ | 11.79&nbsp;🟢&nbsp;↓ |
+| [`low_ram_safe`](ltx23-video-details.md#linux-low-ram-safe) | 297.85&nbsp;🔴&nbsp;↑ | 37.23&nbsp;🔴&nbsp;↑ | 7.48&nbsp;🔴&nbsp;↑ | 39.69&nbsp;🔴&nbsp;↑ |
+| [`vmm_fast`](ltx23-video-details.md#linux-native) | 266.20&nbsp;🟢&nbsp;↓ | 33.27&nbsp;🟢&nbsp;↓ | 7.69&nbsp;🔴&nbsp;↑ | 32.96&nbsp;🟢&nbsp;↓ |
 
 #### Video VAE decode
 
 | Preset | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Official Leaf](ltx23-video-details.md#linux-leaf) (reference) | 26.32 | 4.89 | 10.68 |
-| [`one_shot_fast`](ltx23-video-details.md#linux-linear) | 19.07&nbsp;🟢&nbsp;↓ | 4.88&nbsp;🟢&nbsp;↓ | 8.07&nbsp;🟢&nbsp;↓ |
-| [`low_ram_safe`](ltx23-video-details.md#linux-low-ram-safe) | 21.86&nbsp;🟢&nbsp;↓ | 4.87&nbsp;🟢&nbsp;↓ | 9.77&nbsp;🟢&nbsp;↓ |
-| [`vmm_fast`](ltx23-video-details.md#linux-native) | 21.40&nbsp;🟢&nbsp;↓ | 5.29&nbsp;🔴&nbsp;↑ | 14.44&nbsp;🔴&nbsp;↑ |
+| [Official Leaf](ltx23-video-details.md#linux-leaf) (reference) | 21.40 | 4.74 | 9.08 |
+| [`one_shot_fast`](ltx23-video-details.md#linux-linear) | 18.96&nbsp;🟢&nbsp;↓ | 4.75&nbsp;🔴&nbsp;↑ | 8.49&nbsp;🟢&nbsp;↓ |
+| [`low_ram_safe`](ltx23-video-details.md#linux-low-ram-safe) | 20.83&nbsp;🟢&nbsp;↓ | 4.74 | 9.30&nbsp;🔴&nbsp;↑ |
+| [`vmm_fast`](ltx23-video-details.md#linux-native) | 19.00&nbsp;🟢&nbsp;↓ | 7.17&nbsp;🔴&nbsp;↑ | 13.91&nbsp;🔴&nbsp;↑ |
 
-The One Shot Fast runner released 39.68 GiB of unused PyTorch pinned host cache
-before VAE loading in 7.49 s, included in its tracked total. Its full run
-took 9.60 s longer than Leaf despite a 15.61 s shorter denoise and 7.25 s
-shorter video decode. Transformer attachment took 26.22 s. Its peak process
-RSS was 43.40 GiB, compared with 38.13 GiB for Leaf.
+All four MP4s are byte-identical. They differ from the Windows MP4s of the same
+recipe: matching settings do not produce identical files across platforms.
+VMM Fast had the shortest tracked total and the lowest peak RSS, taking 8.94 s
+less overall than Leaf (2.7%), with a higher absolute GPU peak.
 
-VMM Fast had the shortest tracked total and lowest peak RSS in this series,
-taking 17.19 s less overall than Leaf (5.0%), with a higher absolute GPU peak.
-The three refreshed Leaf/linear MP4s were byte-identical.
+One Shot Fast had a 11.15 s shorter denoise and a 2.44 s shorter video decode
+than Leaf, but its full run took 21.63 s longer. Transformer attachment, which
+pins the full CPU weights, took 28.14 s, and releasing 39.68 GiB of unused
+PyTorch pinned host cache before VAE loading took 6.23 s; both are included in
+its tracked total. Low RAM Safe released 4.65 GiB of host cache in 0.84 s.
+Both linear cases applied their verified 0 GiB profiles, and all four rows
+record `PYTORCH_ALLOC_CONF=expandable_segments:True`.
 
 See [phase measurements](ltx23-video-phases.md#linux-bf16) for this workload.
-
-All three refreshed runs record `PYTORCH_ALLOC_CONF=expandable_segments:True`.
-The Low RAM Safe command requests this setting explicitly; Leaf and One Shot
-Fast use the shared runner default. Both linear cases applied their verified
-0 GiB profiles. Low RAM Safe released 4.65 GiB of unused host cache in 0.88 s
-before VAE loading. Cases were measured in separate processes; small latency
-differences do not establish a repeatable speedup or regression.
 
 <a id="linux-video-attention"></a>
 
 ### Transformer self-attention on VMM Fast
 
-The same Linux 8-second recipe, component routes and saved VMM profile are
-used below. Only video self-attention changes. The cuDNN operator check ran
-separately; its profiler overhead is excluded from the timed measurement.
+All four runs use the same 8-second workload, build and saved transformer
+profile. Default SDPA is the VMM Fast row from the runtime table; the cuDNN,
+FlashAttention 2 and Sol sessions reuse it as their verified reference.
+Separate diagnostics verified backend dispatch outside the timed measurements.
 
 #### Full run
 
 | Self-attention method | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#linux-native) | 325.78 | 7.69 | 33.07 |
-| [cuDNN SDPA](ltx23-video-details.md#linux-native-attention) | 325.94&nbsp;🔴&nbsp;↑ | 7.70&nbsp;🔴&nbsp;↑ | 33.08&nbsp;🔴&nbsp;↑ |
-| [FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 314.43&nbsp;🟢&nbsp;↓ | 7.69 | 33.08&nbsp;🔴&nbsp;↑ |
-| [Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 261.78&nbsp;🟢&nbsp;↓ | 7.69 | 33.09&nbsp;🔴&nbsp;↑ |
+| [Default SDPA](ltx23-video-details.md#linux-native) (reference) | 320.17 | 7.69 | 33.02 |
+| [cuDNN SDPA](ltx23-video-details.md#linux-native-attention) | 320.21&nbsp;🔴&nbsp;↑ | 7.69 | 33.03&nbsp;🔴&nbsp;↑ |
+| [FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 312.48&nbsp;🟢&nbsp;↓ | 7.69 | 33.02 |
+| [Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 258.72&nbsp;🟢&nbsp;↓ | 7.70&nbsp;🔴&nbsp;↑ | 33.03&nbsp;🔴&nbsp;↑ |
 
 #### Denoising
 
 | Self-attention method | Latency (s) | Average (s/step) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#linux-native) | 274.26 | 34.28 | 7.69 | 33.07 |
-| [cuDNN SDPA](ltx23-video-details.md#linux-native-attention) | 275.15&nbsp;🔴&nbsp;↑ | 34.39&nbsp;🔴&nbsp;↑ | 7.70&nbsp;🔴&nbsp;↑ | 33.08&nbsp;🔴&nbsp;↑ |
-| [FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 268.28&nbsp;🟢&nbsp;↓ | 33.53&nbsp;🟢&nbsp;↓ | 7.69 | 33.08&nbsp;🔴&nbsp;↑ |
-| [Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 214.54&nbsp;🟢&nbsp;↓ | 26.82&nbsp;🟢&nbsp;↓ | 7.69 | 33.09&nbsp;🔴&nbsp;↑ |
+| [Default SDPA](ltx23-video-details.md#linux-native) (reference) | 266.20 | 33.27 | 7.69 | 32.96 |
+| [cuDNN SDPA](ltx23-video-details.md#linux-native-attention) | 266.74&nbsp;🔴&nbsp;↑ | 33.34&nbsp;🔴&nbsp;↑ | 7.69 | 32.97&nbsp;🔴&nbsp;↑ |
+| [FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 258.64&nbsp;🟢&nbsp;↓ | 32.33&nbsp;🟢&nbsp;↓ | 7.69 | 32.97&nbsp;🔴&nbsp;↑ |
+| [Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 204.05&nbsp;🟢&nbsp;↓ | 25.51&nbsp;🟢&nbsp;↓ | 7.70&nbsp;🔴&nbsp;↑ | 32.98&nbsp;🔴&nbsp;↑ |
 
 #### Video VAE decode
 
 | Self-attention method | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Default SDPA](ltx23-video-details.md#linux-native) | 21.40 | 5.29 | 14.44 |
-| [cuDNN SDPA](ltx23-video-details.md#linux-native-attention) | 22.74&nbsp;🔴&nbsp;↑ | 5.02&nbsp;🟢&nbsp;↓ | 14.44 |
-| [FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 19.05&nbsp;🟢&nbsp;↓ | 4.97&nbsp;🟢&nbsp;↓ | 14.24&nbsp;🟢&nbsp;↓ |
-| [Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 19.40&nbsp;🟢&nbsp;↓ | 5.68&nbsp;🔴&nbsp;↑ | 13.96&nbsp;🟢&nbsp;↓ |
+| [Default SDPA](ltx23-video-details.md#linux-native) (reference) | 19.00 | 7.17 | 13.91 |
+| [cuDNN SDPA](ltx23-video-details.md#linux-native-attention) | 18.91&nbsp;🟢&nbsp;↓ | 6.21&nbsp;🟢&nbsp;↓ | 13.64&nbsp;🟢&nbsp;↓ |
+| [FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 19.06&nbsp;🔴&nbsp;↑ | 7.01&nbsp;🟢&nbsp;↓ | 14.19&nbsp;🔴&nbsp;↑ |
+| [Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 19.66&nbsp;🔴&nbsp;↑ | 6.38&nbsp;🟢&nbsp;↓ | 14.49&nbsp;🔴&nbsp;↑ |
 
-These single measurements show no speed gain from cuDNN: the tracked totals
-differed by 0.17 s. Both cuDNN runs completed with matching MP4 hashes; their
-output differs from default SDPA. Media validation passed, while visual quality
-has not yet been confirmed. See the
-[cuDNN phase measurements](ltx23-video-phases.md#linux-cudnn-attention).
+In one timed run per case, cuDNN SDPA showed no speed gain: its denoise was
+0.54 s longer and its tracked total 0.04 s longer than SDPA. FlashAttention 2
+reduced denoise time by 2.8% and tracked total by 2.4%, and Sol by 23.3% and
+19.2%. cuDNN and FlashAttention 2 are exact attention with different MP4 hashes
+from SDPA (PSNR Y 38.51 dB and 41.23 dB, SSIM Y 0.971 and 0.978). Sol is
+approximate, and its MP4 differs from SDPA (PSNR Y 23.89 dB, SSIM Y 0.733).
+See the [attention phase measurements](ltx23-video-phases.md#linux-sol-attention).
 
-FlashAttention 2 reduced denoise time by 2.2% and tracked total by 3.5% versus
-default SDPA in one timed run. The diagnostic confirmed the external FlashAttention
-operator separately. Both FlashAttention MP4s match each other and differ from
-SDPA and cuDNN; visual quality remains unconfirmed. See the
-[FlashAttention phase measurements](ltx23-video-phases.md#linux-flash-attention).
-
-Sol-Attn reduced denoise time by 21.8% and tracked total by 19.6% versus SDPA
-in this single measurement. It uses approximate sparse attention in video
-blocks 1 through 47 and FlashAttention 2 in block 0. Media validation passed;
-its output differs from the dense variants and visual quality remains unconfirmed.
-See the [Sol phase measurements](ltx23-video-phases.md#linux-sol-attention).
+The smaller Linux gain from cuDNN and FlashAttention 2 than on Windows is
+consistent with the default SDPA baselines: Linux PyTorch provides the flash
+SDPA kernel, while the Windows build used here does not.
 
 <a id="wsl-bf16"></a>
 

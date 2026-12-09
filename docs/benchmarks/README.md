@@ -205,7 +205,7 @@ details describe its workload, component routes and comparison limits.
 | Model / priority | What the selected measurements support | Tables |
 | --- | --- | --- |
 | LTX image / one-shot speed | VMM Fast had the shortest tracked total on Windows and Linux. On Linux RC5, `vmm_fast` took 31.44 s, `one_shot_fast` 38.77 s, official Leaf 47.55 s and `low_ram_safe` 56.34 s. The separate cuDNN and FlashAttention 2 comparisons took 30.15 s and 29.99 s overall. Their displayed denoise intervals were 0.73 s and 0.70 s longer than default SDPA; the lower totals came from other phases. | [LTX image](ltx23-image.md) |
-| LTX video / one-shot speed | VMM Fast had the shortest tracked total in the Windows, native Linux and WSL 8-second runtime sets. On Linux, VMM Fast took 325.78 s, Leaf 342.97 s, One Shot Fast 352.56 s and Low RAM Safe 344.17 s. VMM Fast also had the lowest peak RSS at 33.07 GiB. The three refreshed Leaf/linear MP4s were byte-identical. | [LTX video](ltx23-video.md) |
+| LTX video / one-shot speed | VMM Fast had the shortest tracked total in the Windows, native Linux and WSL 8-second runtime sets. On Linux, VMM Fast took 320.17 s, Leaf 329.11 s, One Shot Fast 350.74 s and Low RAM Safe 346.48 s. VMM Fast also had the lowest peak RSS at 33.02 GiB. All four Linux MP4s were byte-identical. | [LTX video](ltx23-video.md) |
 | Qwen / runtime choice | On the Windows 1024-square recipe, `vmm_fast` with a native encoder and native VAE had the shortest tracked total and lowest peak process RSS. | [Qwen](qwen-image-21.md) |
 | MiniMax-H3 / 33 B video on 8 GiB | On Windows at 1280×704, `vmm_fast` with unmodified blocks took 2658.55 s versus 5004.75 s for official Leaf with the same MP4, staying inside the card through the local budget ceiling. With the exact custom-block optimizations it took 2231.94 s; the denoise is compute-bound at about 111 s per forward. The approximate fast recipe took 1550.76 s, and 979.11 s with the experimental INT8 transformer and SageAttention. On native Linux, where the unmodified blocks fit the card, `vmm_fast` took 2140.30 s versus 2488.02 s for Leaf with the same MP4, the exact recipe 1748.64 s and the fast recipe with INT8 and SageAttention 932.62 s. | [MiniMax-H3](minimax-h3.md) |
 | Lower process RAM for Windows video | `vmm_fast` has the lowest peak process RSS in the BF16 8-second runtime comparison at 33.01 GiB; the INT8 transformer lowers it to 27.14 GiB. | [Video Windows](ltx23-video.md#windows-bf16-8-second-pressure-workload) |
@@ -219,8 +219,9 @@ falls. Compare phase peaks and total separately; scenario links inside each tabl
 provide the relevant limitations.
 
 For Linux video attention on VMM Fast, the separate Sol-Attn measurement took
-214.54 s to denoise and 261.78 s overall, versus 274.26 s and 325.78 s for
-default SDPA. Media validation passed; visual quality remains unconfirmed.
+204.05 s to denoise and 258.72 s overall, versus 266.20 s and 320.17 s for
+default SDPA. FlashAttention 2 took 312.48 s overall and cuDNN SDPA 320.21 s.
+Sol is approximate attention; its output differs from SDPA (PSNR Y 23.89 dB).
 See the [Linux attention comparison](ltx23-video.md#linux-video-attention).
 The WSL Sol pair is also complete, with user-accepted visual quality; its
 new SDPA control is distinct from the earlier dense-attention comparison.

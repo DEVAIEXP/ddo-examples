@@ -756,7 +756,12 @@ Two groups differ:
   time per forward on Linux, while every
   row with FlashAttention 2, SageAttention or Sol-Attn stayed within 0.5-3.5%.
   On Linux the default attention ran about as fast as FlashAttention 2. The
-  cause of the Windows difference was not isolated.
+  Linux PyTorch build provides the flash SDPA kernel, while the Windows build
+  used here does not, so default attention falls back to the
+  memory-efficient kernel there. In a separate kernel timing at this
+  workload's attention shape, that kernel took about 1.42 s per call versus
+  0.90 s for FlashAttention 2, roughly 26 s per forward over the 50 joint
+  layers, which is consistent with the measured difference.
 
 ## Recommendations
 

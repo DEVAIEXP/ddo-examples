@@ -160,9 +160,8 @@ and prompt conditioning. The video VAE uses CUDA exact temporal streaming.
 Component routes and standby purge policies are specified per scenario.
 
 Checkpoint: `OzzyGT/LTX-2.3-Distilled-1.1`, BF16 snapshot
-`f070fb11c2af41e90ad9012d1f495b5131753a4d`. Official Diffusers 0.41.0
-in these comparisons, except the Windows VMM Fast BF16 and INT8 rows, which
-use Diffusers 0.43.0. Feed-forward and normalization chunking,
+`f070fb11c2af41e90ad9012d1f495b5131753a4d`. Official Diffusers 0.43.0
+on Windows and native Linux, and 0.41.0 on WSL. Feed-forward and normalization chunking,
 phase modulation, compact timesteps, inplace residuals, RoPE reuse and fusion,
 and compilation are disabled. No LoRAs are used. Input audio conditioning
 is enabled.
@@ -201,40 +200,45 @@ outputs across platforms.
 
 ## Linux BF16 scenario
 
+The [Linux pressure comparison](ltx23-video.md#linux-bf16) uses the same
+checkpoint, conditioning inputs, prompt and reviewed custom blocks
+(`ae42dd1a04346f2f1e4ab11c209ea4af5357dd6e`) as the Windows workload. All
+Linux rows were measured with DDO and allocator `0.1.0rc6`, Python 3.12.14,
+Torch 2.12.1+cu132, Diffusers 0.43.0 and NVIDIA driver 615.71.09 on an
+RTX 3060 Ti 8 GiB. No standby purge is used on Linux, and the local budget
+ceiling is a Windows control.
+
+**Host memory-pressure service:** the first Official Leaf attempt was
+terminated by `systemd-oomd` during video decode, because the page cache of
+the weights is charged to the same user session as the process. That attempt
+produced no accepted result. `systemd-oomd` was then stopped for the Leaf,
+One Shot Fast, Low RAM Safe, FlashAttention 2, Sol and model-feature
+measurements. It was active during the VMM Fast control and the cuDNN
+measurement; the cuDNN run followed a reboot with a cold page cache. No
+budget increase or automatic retry was used.
+
 ### Linux cumulative model features
 
-The [Linux feature observations](model-features.md#linux-observations) use
-the same BF16, guitar-conditioned 1280×704/193-frame/eight-step/seed-43
-workload, driver 615.71.09, installed DDO/allocator RC5, Torch 2.12.1+cu132
-and Diffusers 0.41.0. Reviewed custom blocks are
-`ae42dd1a04346f2f1e4ab11c209ea4af5357dd6e`. Default SDPA, native VMM encoder,
-resident CUDA exact-streaming VAE and source dispatcher are fixed. Purge,
-reclaim, FP8, compilation and operator profiling are disabled.
+The [Linux feature observations](model-features.md#linux-observations) use the
+same BF16, guitar-conditioned 1280×704/193-frame/eight-step/seed-43 workload.
+Default SDPA, native VMM encoder, resident CUDA exact-streaming VAE and source
+dispatcher are fixed. Purge, reclaim, compilation and operator profiling are
+disabled. Features accumulate in the published order.
 
-Each case has a verified final shape profile. All ten measurements use the
-same explicit 675,282,944-byte transformer budget, including the control;
-the Windows series' configured-budget rounding difference does not apply.
-Encoder residency is 4 GiB; total staging is 1.5 GiB and source cache and
-registration ceilings are 24.625 GiB each. Calibration is outside inference.
+The control is the [Linux VMM Fast](#linux-native) runtime measurement,
+reused by the series. Each of the nine feature cases calibrated its own final
+input-shape profile and was measured with the control's applied resident
+budget of 696,254,464 bytes. Profiles matched actual input shapes, requested
+features had application evidence, and all MP4s passed
+dimensions/frame-count/audio-stream validation. No fault, prefetch or source
+failure was recorded in the transformer reports.
 
-Linux memory-pressure management terminated the first RoPE measurement after
-its progress bar reached eight steps, before its final report. That attempt
-is excluded. Continuation reused its calibration and reran the measurement,
-which completed. The control was measured before this interruption and all
-subsequent rows afterward. The series is not a repeated or order-isolated
-performance comparison; no OS memory-policy change or budget increase was
-used for continuation. Each row uses one complete successful execution.
-
-All ten MP4s passed 1280×704/193-frame/audio checks. Reported final native
-failure and quarantine counters had no positive values. The first eight
-files are byte-identical to the control. The final two chunked files are
-identical to each other and differ from the control. Their shared output
-received good overall visual feedback with mild artifacts; decoded-frame
-comparison has not isolated their cause. Output equivalence is scoped to
-this workload, not arbitrary shapes or configurations.
-
-See [phase measurements](ltx23-video-phases.md#linux-cumulative-model-features)
-for the exact setup, denoise, video/audio decode, cleanup and save intervals.
+MP4s through frame modulation are byte-identical to the control. Feed-forward
+chunking changes the hash (PSNR Y 41.42 dB, SSIM Y 0.979 against the
+control); normalization chunking preserves that chunked output. These single,
+calibration-interleaved observations establish neither repeatability nor an
+isolated speed gain for each feature. See the matching
+[phase measurements](ltx23-video-phases.md#linux-cumulative-model-features).
 
 <a id="linux-leaf"></a>
 
@@ -244,191 +248,134 @@ Select `--platform linux --recipe ltx23-video-8s --family runtime
 --case official-leaf` in the benchmark controller. The dedicated
 `run_diffusers_leaf.py` entry uses official streamed Leaf hooks for the
 text encoder and transformer, with `low_cpu_mem_usage=True`. It uses a
-resident video VAE and CUDA `exact-streaming` decode for the video/audio
-pipeline. No DDO calibration profile, native allocator installation,
-standby purge or model optimization is enabled in the inference child.
+resident video VAE and CUDA `exact-streaming` decode. No DDO calibration
+profile, native allocator installation or model optimization is enabled in the
+inference child; the child uses PyTorch allocation with
+`expandable_segments:True`.
 
-The environment uses installed RC5 packages, Python 3.12.12, Torch
-2.12.1+cu132, Diffusers 0.41.0 and NVIDIA driver 615.71.09 on an RTX 3060 Ti
-8 GiB. Custom blocks are pinned at
-`ae42dd1a04346f2f1e4ab11c209ea4af5357dd6e`. The allocator package identity is
-verified by the controller; the dedicated Leaf child uses PyTorch allocation.
-The checkpoint and conditioning inputs are those specified above.
-
-The controller recorded completion, valid metrics and an MP4 containing
-193 frames at 1280×704 and an audio stream. Artifact hashes were verified.
-The selected run took 290.26 s to denoise, 26.32 s for video VAE decode,
-and 342.97 s overall. Full-run peaks were 7.62 GiB absolute GPU and
-38.13 GiB process RSS; video decode peaked at 4.89 GiB GPU and 10.68 GiB RSS.
-Allocator startup records `expandable_segments:True`.
+The measurement records video decode, audio decode, saving and transformer
+cleanup separately; transformer retirement is outside denoise. It took
+283.65 s to denoise, 21.40 s for video VAE decode and 329.11 s overall. Peaks
+were 7.41 GiB absolute GPU and 39.29 GiB process RSS. The 193-frame MP4 with
+audio passed validation and is the byte reference for the other Linux runtime
+rows.
 
 <a id="linux-linear"></a>
 
 ### Linux / `one_shot_fast`
 
-Select `--platform linux --recipe ltx23-video-8s --family runtime
---case one-shot-fast`. The normal linear runner resolves
-`linear/one_shot_fast` to `linear_runtime`. It uses streamed Leaf for the text
-encoder and Leaf for the video VAE with CUDA exact-streaming decode. It uses
-the same checkpoint, blocks, conditioning, model controls and environment as
-the Linux Leaf control. No standby purge is enabled.
+DDO 0.1.0rc6 resolves `linear/one_shot_fast` to `linear_runtime`. One
+three-step calibration produced the named profile, which selects a 0 GiB
+resident weight budget. The text encoder uses streamed Leaf and the video VAE
+uses Leaf with temporal streaming. The transformer uses full pinned CPU
+weights. Calibration is excluded from the tracked inference total.
 
-The measurement reused a verified successful capacity calibration and applied
-its named 0 GiB resident-module profile; it did not repeat calibration. The
-transformer used full pinned CPU weights without additional resident modules.
-The normal native Linux runner released unused PyTorch pinned host cache
-only after transformer retirement and before VAE loading.
-
-The public cleanup report recorded 42,602,807,651 bytes (39.68 GiB) released
-in 7.49 s. Live tensors and native source storage are preserved. This time
-is included in the 352.56 s full run. Denoise took 274.65 s and video VAE
-decode 19.07 s; transformer attachment took 26.22 s. Peak process RSS was
-43.40 GiB and peak absolute GPU usage 7.41 GiB. The MP4 matched the Leaf
-control by SHA-256. The selected total exceeded Leaf by 9.60 s despite
-shorter denoise and decode, with the difference occurring in other phases.
-Allocator startup records `expandable_segments:True`. These single
-observations do not establish a general speed or low-RAM guarantee.
+After transformer retirement and before VAE loading, the runner released
+42,602,807,651 bytes (39.68 GiB) of unused PyTorch pinned host cache in
+6.23 s; live tensors and native source storage are preserved. This time is
+included in the 350.74 s full run. Denoise took 272.50 s and video VAE decode
+18.96 s; transformer attachment took 28.14 s. Peak process RSS was 35.20 GiB,
+reached during attachment, and peak absolute GPU usage 7.29 GiB. The MP4 is
+byte-identical to the Leaf reference.
 
 <a id="linux-low-ram-safe"></a>
 
 ### Linux / `low_ram_safe`
 
-Select `--platform linux --recipe ltx23-video-8s --family runtime
---case low-ram-safe`. The completed measurement used the controller's
-`--expandable-segments` diagnostic option, supplying
-`PYTORCH_ALLOC_CONF=expandable_segments:True` before Python started. Its startup
-JSON records that value and no legacy allocator-variable value. This is also
-the shared runner default when neither allocator variable is explicitly set.
-The selected Leaf and One Shot Fast records also report expandable segments enabled.
+DDO 0.1.0rc6 resolves `linear/low_ram_safe` to `linear_runtime`, without full
+CPU pinning. One three-step calibration produced the named profile, which
+selects a 0 GiB resident weight budget. The video VAE uses Leaf with temporal
+streaming, and pre-VAE host-cache release is enabled. The controller supplies
+`PYTORCH_ALLOC_CONF=expandable_segments:True` before Python starts.
 
-The measurement uses `linear_runtime`, no full CPU pinning, a 0 GiB
-resident-module profile, default SDPA, exact-streaming Leaf VAE decode and no
-standby purge. Recipe and model controls match the Linux control. It reused
-the verified successful eight-step capacity calibration; calibration timing
-is outside the measured runtime. Pre-VAE host-cache release is enabled.
-
-The runtime completed in 344.17 s, including 296.78 s denoise and 21.86 s
-video VAE decode. It released 4,992,876,899 bytes (4.65 GiB) of host cache
-in 0.88 s, included in the full run. The host allocator active-byte counter
-is unavailable. Peak absolute GPU usage was 7.63 GiB and peak RSS 42.04 GiB.
-The verified 193-frame MP4 with audio matched the selected Linux Leaf and
-One Shot Fast outputs by SHA-256.
-
-A separately preserved measurement without verified pre-import allocator setup
-failed in feed-forward GELU before finishing the first denoise step, requesting
-688 MiB with 656.50 MiB driver memory free and 1.02 GiB reserved but unallocated
-by PyTorch. This successful measurement does not by itself establish the cause
-of that failure. No chunking, budget increase, OS policy change or automatic
-retry was used. These single observations are not a general support guarantee.
+The runtime completed in 346.48 s, including 297.85 s denoise and 20.83 s
+video VAE decode. It released 4,992,876,899 bytes (4.65 GiB) of host cache in
+0.84 s, included in the full run. Peak absolute GPU usage was 7.48 GiB and
+peak RSS 39.70 GiB. The verified 193-frame MP4 with audio is byte-identical to
+the Leaf and One Shot Fast outputs.
 
 <a id="linux-native"></a>
 
 ### Linux / `vmm_fast`
 
-Select `--platform linux --recipe ltx23-video-8s --family runtime
---case vmm-fast`. The transformer uses `vmm/auto` (`vmm_fast_runtime`) with
-source dispatcher enabled, 1.5 GiB total staging and 24.625 GiB source-cache
-and registration ceilings. The encoder uses native VMM with its separate
-4 GiB resident ceiling. Video VAE decode is resident CUDA exact-streaming;
-audio VAE and vocoder remain the existing resident decode stages. Reclaim,
-standby purge and model optimizations are disabled.
+DDO 0.1.0rc6 resolves `vmm/auto` to `vmm_fast_runtime`, with source
+dispatcher enabled, 1.5 GiB total staging and 24.625 GiB source-cache and
+registration ceilings. The encoder uses native VMM with its separate 4 GiB
+resident ceiling. Video VAE decode is resident CUDA exact-streaming; audio VAE
+and vocoder remain the existing resident decode stages. Reclaim and model
+optimizations are disabled.
 
-The first three-step calibration finalized the profile at its minimum
-675,282,944-byte resident-weight budget (0.63 GiB displayed), with reason
-`no_headroom`. No higher ceiling trial was needed, so the controller skipped
-the second planned calibration and ran the eight-step measurement. The raw
-capacity classification was `does_not_fit`, reflecting the absence of the
-configured headroom margin at the floor; it is not a claim that this completed
-run failed. The measurement applied the final profile with matching input shapes.
+One three-step calibration produced a final profile at a 696,254,464-byte
+resident-weight budget (0.65 GiB displayed), so the second calibration was
+skipped; the measurement applied it with matching input shapes. The
+transformer report records 32 completed faults and no fault, prefetch,
+transport or source failure.
 
-The installed RC5 artifact, checkpoint, custom blocks and environment match
-the Linux controls. Dispatcher state was active, decode completed, audio was
-finite and the MP4 contained 193 frames at 1280×704 with stereo audio. Its hash
-matched all three Linux controls. The run took 274.26 s denoise, 26.24 s
-decode/save and 325.78 s overall, with 7.69 GiB absolute GPU peak and
-33.07 GiB peak RSS. This is one completed workload observation, without a
-local-VRAM placement or general hardware-support guarantee.
+The run took 266.20 s to denoise, 19.00 s for video VAE decode and 320.17 s
+overall, with a 7.69 GiB absolute GPU peak and 33.02 GiB peak RSS. The
+193-frame MP4 with audio is byte-identical to the Leaf reference. This default
+SDPA run is also the Linux VMM Fast attention and model-feature control.
 
 <a id="linux-native-attention"></a>
 
-### Linux / VMM Fast video self-attention
+### Linux / VMM Fast / cuDNN SDPA
 
 Select `--platform linux --recipe ltx23-video-8s --family attention
---case cudnn-sdpa --attention-runtime vmm-fast` with a completed default SDPA
-reference manifest. The comparison reuses the runtime control's final profile,
-native encoder, resident video VAE and CUDA exact-streaming decode. The recipe,
-checkpoint, blocks, driver 615.71.09, Torch 2.12.1+cu132, Diffusers 0.41.0 and
-installed RC5 native library remain unchanged. Purge, reclaim, chunking and
-model-specific optimizations remain disabled; no calibration is repeated.
+--attention-runtime vmm-fast --case cudnn-sdpa`. The controller reuses the
+newest compatible completed VMM Fast runtime session as its SDPA reference, or
+pass one with `--reference-manifest`. The comparison reuses the reference's
+final 0.65 GiB profile, native encoder, resident video VAE and CUDA
+exact-streaming decode. No calibration is repeated.
 
-Only eligible video self-attention uses `cudnn-only`; other attention paths
-retain their existing implementation. A separate diagnostic confirmed
-`aten::_scaled_dot_product_cudnn_attention`. All 48 video layers recorded eight
-calls each, with no fallback. The untraced measurement completed in 325.94 s,
-including 275.15 s denoise and 26.38 s decode/save. The profiler run is excluded
-from those timings.
+Only eligible video self-attention changes. A separate diagnostic confirmed
+384 `aten::_scaled_dot_product_cudnn_attention` calls, one per video layer and
+step, with no fallback; the timed run had tracing disabled. cuDNN took
+266.74 s to denoise and 320.21 s overall, versus 266.20 s and 320.17 s for
+SDPA.
 
-The diagnostic log contains 838 Driver refusals and 838 successful allocation
-recovery notices; the timed log contains 119 of each. Both runs completed all
-eight steps without a traceback. These are recovered memory-pressure events,
-not evidence of spare capacity or a bound on recovery overhead.
-
-The controller validated complete metrics and an MP4 with 193 frames at
-1280×704 and an audio stream. Decoded audio was finite, stereo and 48 kHz.
-The diagnostic and timed MP4 hashes match each other and differ from the
-default SDPA control. This does not establish numerical or visual equivalence;
-visual quality remains unconfirmed.
+The timed run recorded one recovered fault fallback: a single 1 MiB tensor was
+uploaded temporarily after a CUDA allocation refusal, and the run continued.
+The diagnostic recorded none. The diagnostic and measurement MP4s are
+byte-identical and passed the frame and audio checks. They differ from SDPA by
+PSNR Y 38.51 dB and SSIM Y 0.971.
 
 <a id="linux-flash-attention"></a>
 
 ### Linux / VMM Fast / FlashAttention 2
 
 Select `--platform linux --recipe ltx23-video-8s --family attention
---case flash-attn2 --attention-runtime vmm-fast` with the same completed SDPA
-reference. This uses FlashAttention 2.8.3 for eligible video self-attention only;
-all other recipe, runtime, profile, component and environment settings are those
-of the Linux attention comparison above. No calibration is repeated.
+--attention-runtime vmm-fast --case flash-attn2`. This uses FlashAttention
+2.8.3 for eligible video self-attention only; all other recipe, runtime,
+profile, component and environment settings are those of the cuDNN comparison
+above.
 
-The separate operator diagnostic recorded 384 calls to
-`flash_attn::_flash_attn_forward`. All 48 video layers recorded eight calls with
-no fallback. Other attention paths retained their existing operators. The
-untraced measurement took 268.28 s to denoise, 22.56 s to decode/save and
-314.43 s overall. The profiler run contributes none of these timings.
-
-The diagnostic log contains 107 Driver refusals and successful recovery notices;
-the timed log contains 36 of each. Both runs completed without a traceback.
-Recovery counts alone do not establish the cause of a timing difference.
-The controller validated metrics and the 193-frame 1280×704 MP4 with audio;
-decoded audio was finite, stereo and 48 kHz. Both FlashAttention MP4 hashes
-match each other and differ from SDPA and cuDNN. Visual quality remains
-unconfirmed; byte differences do not measure perceptual quality.
+The separate diagnostic recorded 384 `flash_attn::_flash_attn_forward` calls
+with zero fallback. The untraced measurement took 258.64 s to denoise and
+312.48 s overall, with no fault failure. The diagnostic and measurement MP4s
+are byte-identical and differ from SDPA by PSNR Y 41.23 dB and SSIM Y 0.978.
 
 <a id="linux-sol-attention"></a>
 
 ### Linux / VMM Fast / Sol-Attn
 
 Select `--platform linux --recipe ltx23-video-8s --family attention
---case sol-attn --attention-runtime vmm-fast`. The comparison uses the same
-Linux SDPA control, final profile, recipe and component routes. The optional
-Sol source is Sana revision 781e8341fb3b29d3aea5d50265772e9619340b66, with
-Triton 3.7.1 and FlashAttention 2.8.3. Video block 0 uses FlashAttention;
-blocks 1 through 47 use Triton Sol, `diag`, `tau=1.0`. Other attention paths
-are unchanged. No fused rotary or other model optimization is enabled.
+--attention-runtime vmm-fast --case sol-attn`. The comparison uses the same
+Linux SDPA control, final profile, recipe and component routes, with Triton
+3.7.1 and FlashAttention 2.8.3. Video block 0 uses FlashAttention; blocks 1
+through 47 use Triton Sol, `diag`, `tau=1.0`, from Sol source revision
+`781e8341fb3b29d3aea5d50265772e9619340b66`. Other attention paths are
+unchanged. No other model optimization is enabled.
 
 The diagnostic recorded eight external FlashAttention calls and 376 Sol
-dispatch annotations, with zero video fallback. The Sol annotation surrounds
-the reviewed Triton interface; it is not a device-kernel trace. The separate
-untraced measurement took 214.54 s to denoise, 23.11 s to decode/save and
-261.78 s overall. Diagnostic JIT/autotuning and profiler timing are excluded
-from that measurement.
+dispatch annotations, with zero video fallback. The Sol annotation identifies
+dispatch, rather than a separately named device kernel. The untraced
+measurement took 204.05 s to denoise and 258.72 s overall, with no fault
+failure. Diagnostic JIT/autotuning and profiler timing are excluded.
 
-The diagnostic and timed logs contain 20 and 44 Driver refusals, respectively,
-each matched by a successful recovery notice; neither has a traceback. The
-controller verified source identity, complete metrics, 193 video frames at
-1280×704, an audio stream, and finite stereo decoded audio at 48 kHz.
-Both Sol MP4 hashes match each other and differ from the dense variants.
-Sol is approximate: media validation does not establish visual quality or
-numerical equivalence. User visual review remains pending.
+The Sol diagnostic and measurement MP4s are byte-identical and differ from
+SDPA (PSNR Y 23.89 dB, SSIM Y 0.733). All passed 1280×704/193-frame and audio
+validation. Sol is approximate: media validation does not establish visual
+quality or numerical equivalence on Linux.
 
 ## WSL 8-second workload
 

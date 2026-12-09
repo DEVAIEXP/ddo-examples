@@ -172,102 +172,88 @@ denoise headroom matters, subject to the visual caveat above.
 
 ### Linux — BF16
 
-One completed observation per case on RTX 3060 Ti 8 GiB, NVIDIA driver
-615.71.09, installed DDO/allocator RC5, Torch 2.12.1+cu132 and Diffusers
-0.41.0. BF16, default SDPA and the same 1280×704/193-frame/eight-step/seed-43
-guitar-conditioned workload are fixed. Encoder uses native VMM with a
-4 GiB resident budget; video VAE uses resident CUDA exact-streaming.
-Staging is 1.5 GiB and source cache/registration are 24.625 GiB each.
-Source dispatcher is active. Purge, reclaim, compilation and operator
-profiling are disabled. Calibration is excluded from the full-run latency.
+One observation per case on an RTX 3060 Ti 8 GiB, NVIDIA driver 615.71.09,
+DDO and allocator `0.1.0rc6`, Torch 2.12.1+cu132 and Diffusers 0.43.0.
+Operator profiling was off and `systemd-oomd` was stopped for this series
+(see [platform notes](ltx23-video-details.md#linux-bf16-scenario)).
+Calibration time is excluded. These results belong to the cumulative feature
+series; they do not replace the separate runtime or attention controls.
 
-Every measurement uses exactly 675,282,944 configured resident-weight bytes
-(0.62890625 GiB), including the control. Each case has its own verified
-final shape profile; other recommendations cannot increase the measurement
-budget. Component budgets are not a total-VRAM ceiling.
+The control row is the
+[Linux VMM Fast runtime measurement](ltx23-video-details.md#linux-native);
+the series reused it rather than measuring a second control. Every addition
+used the control's applied resident budget of 696,254,464 bytes (0.65 GiB).
+Linux has no local budget ceiling.
 
-**Comparison limit:** the first RoPE measurement was externally terminated
-by Linux memory-pressure management and produced no accepted result. Its
-calibration was preserved, and a new measurement completed on continuation.
-Only that completed attempt appears below. The control precedes the
-interruption; RoPE and the remaining measurements follow it. Host/cache
-state and execution order are not isolated, so small timing differences
-do not establish repeatable gains or regressions. No OS memory-policy
-change or budget growth was used to resume.
-
-The scope, units and markers match the Windows tables: each memory peak
-covers the corresponding full-run, denoise or decode interval. Markers
-compare with the no-feature control, not the preceding case. See
+The scope, units and markers match the Windows tables: each memory peak covers
+the corresponding full-run, denoise or decode interval. Markers compare with
+the no-feature control, not the preceding case. See
 [phase measurements](ltx23-video-phases.md#linux-cumulative-model-features).
 
 #### Full run
 
 | Cumulative case | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Control: no features](ltx23-video-details.md#linux-cumulative-model-features) | 320.57 | 7.67 | 33.04 |
-| [+ RoPE reuse](ltx23-video-details.md#linux-cumulative-model-features) | 347.32&nbsp;🔴&nbsp;↑ | 7.69&nbsp;🔴&nbsp;↑ | 33.54&nbsp;🔴&nbsp;↑ |
-| [+ Compact timesteps](ltx23-video-details.md#linux-cumulative-model-features) | 331.07&nbsp;🔴&nbsp;↑ | 6.14&nbsp;🟢&nbsp;↓ | 33.53&nbsp;🔴&nbsp;↑ |
-| [+ In-place residuals](ltx23-video-details.md#linux-cumulative-model-features) | 314.25&nbsp;🟢&nbsp;↓ | 5.15&nbsp;🟢&nbsp;↓ | 33.53&nbsp;🔴&nbsp;↑ |
-| [+ Fused RMS modulation](ltx23-video-details.md#linux-cumulative-model-features) | 313.17&nbsp;🟢&nbsp;↓ | 5.13&nbsp;🟢&nbsp;↓ | 33.53&nbsp;🔴&nbsp;↑ |
-| [+ Fused rotary pair](ltx23-video-details.md#linux-cumulative-model-features) | 306.76&nbsp;🟢&nbsp;↓ | 5.13&nbsp;🟢&nbsp;↓ | 33.54&nbsp;🔴&nbsp;↑ |
-| [+ Phase modulation](ltx23-video-details.md#linux-cumulative-model-features) | 313.58&nbsp;🟢&nbsp;↓ | 4.73&nbsp;🟢&nbsp;↓ | 33.53&nbsp;🔴&nbsp;↑ |
-| [+ Frame modulation](ltx23-video-details.md#linux-cumulative-model-features) | 311.60&nbsp;🟢&nbsp;↓ | 4.72&nbsp;🟢&nbsp;↓ | 33.54&nbsp;🔴&nbsp;↑ |
-| [+ Feed-forward chunk 1024](ltx23-video-details.md#linux-cumulative-model-features) | 311.29&nbsp;🟢&nbsp;↓ | 4.70&nbsp;🟢&nbsp;↓ | 33.53&nbsp;🔴&nbsp;↑ |
-| [+ Normalization chunk 1024](ltx23-video-details.md#linux-cumulative-model-features) | 311.94&nbsp;🟢&nbsp;↓ | 4.73&nbsp;🟢&nbsp;↓ | 33.53&nbsp;🔴&nbsp;↑ |
+| [Control: no features](ltx23-video-details.md#linux-cumulative-model-features) | 320.17 | 7.69 | 33.02 |
+| [+ RoPE reuse](ltx23-video-details.md#linux-cumulative-model-features) | 316.14&nbsp;🟢&nbsp;↓ | 7.63&nbsp;🟢&nbsp;↓ | 33.54&nbsp;🔴&nbsp;↑ |
+| [+ Compact timesteps](ltx23-video-details.md#linux-cumulative-model-features) | 312.28&nbsp;🟢&nbsp;↓ | 5.94&nbsp;🟢&nbsp;↓ | 33.52&nbsp;🔴&nbsp;↑ |
+| [+ In-place residuals](ltx23-video-details.md#linux-cumulative-model-features) | 313.20&nbsp;🟢&nbsp;↓ | 5.07&nbsp;🟢&nbsp;↓ | 33.52&nbsp;🔴&nbsp;↑ |
+| [+ Fused RMS modulation](ltx23-video-details.md#linux-cumulative-model-features) | 310.85&nbsp;🟢&nbsp;↓ | 5.15&nbsp;🟢&nbsp;↓ | 33.52&nbsp;🔴&nbsp;↑ |
+| [+ Fused rotary pair](ltx23-video-details.md#linux-cumulative-model-features) | 306.00&nbsp;🟢&nbsp;↓ | 5.10&nbsp;🟢&nbsp;↓ | 33.52&nbsp;🔴&nbsp;↑ |
+| [+ Phase modulation](ltx23-video-details.md#linux-cumulative-model-features) | 304.33&nbsp;🟢&nbsp;↓ | 4.62&nbsp;🟢&nbsp;↓ | 33.52&nbsp;🔴&nbsp;↑ |
+| [+ Frame modulation](ltx23-video-details.md#linux-cumulative-model-features) | 301.17&nbsp;🟢&nbsp;↓ | 4.62&nbsp;🟢&nbsp;↓ | 33.52&nbsp;🔴&nbsp;↑ |
+| [+ Feed-forward chunk 1024](ltx23-video-details.md#linux-cumulative-model-features) | 303.83&nbsp;🟢&nbsp;↓ | 4.62&nbsp;🟢&nbsp;↓ | 33.52&nbsp;🔴&nbsp;↑ |
+| [+ Normalization chunk 1024](ltx23-video-details.md#linux-cumulative-model-features) | 304.10&nbsp;🟢&nbsp;↓ | 4.62&nbsp;🟢&nbsp;↓ | 33.52&nbsp;🔴&nbsp;↑ |
 
 #### Denoising
 
 | Cumulative case | Latency (s) | Average (s/step) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: | ---: |
-| [Control: no features](ltx23-video-details.md#linux-cumulative-model-features) | 271.79 | 33.97 | 7.67 | 33.04 |
-| [+ RoPE reuse](ltx23-video-details.md#linux-cumulative-model-features) | 295.18&nbsp;🔴&nbsp;↑ | 36.90&nbsp;🔴&nbsp;↑ | 7.69&nbsp;🔴&nbsp;↑ | 33.54&nbsp;🔴&nbsp;↑ |
-| [+ Compact timesteps](ltx23-video-details.md#linux-cumulative-model-features) | 282.02&nbsp;🔴&nbsp;↑ | 35.25&nbsp;🔴&nbsp;↑ | 6.14&nbsp;🟢&nbsp;↓ | 33.53&nbsp;🔴&nbsp;↑ |
-| [+ In-place residuals](ltx23-video-details.md#linux-cumulative-model-features) | 266.85&nbsp;🟢&nbsp;↓ | 33.36&nbsp;🟢&nbsp;↓ | 5.15&nbsp;🟢&nbsp;↓ | 33.53&nbsp;🔴&nbsp;↑ |
-| [+ Fused RMS modulation](ltx23-video-details.md#linux-cumulative-model-features) | 265.38&nbsp;🟢&nbsp;↓ | 33.17&nbsp;🟢&nbsp;↓ | 5.13&nbsp;🟢&nbsp;↓ | 33.53&nbsp;🔴&nbsp;↑ |
-| [+ Fused rotary pair](ltx23-video-details.md#linux-cumulative-model-features) | 259.77&nbsp;🟢&nbsp;↓ | 32.47&nbsp;🟢&nbsp;↓ | 5.13&nbsp;🟢&nbsp;↓ | 33.54&nbsp;🔴&nbsp;↑ |
-| [+ Phase modulation](ltx23-video-details.md#linux-cumulative-model-features) | 265.90&nbsp;🟢&nbsp;↓ | 33.24&nbsp;🟢&nbsp;↓ | 4.15&nbsp;🟢&nbsp;↓ | 33.53&nbsp;🔴&nbsp;↑ |
-| [+ Frame modulation](ltx23-video-details.md#linux-cumulative-model-features) | 262.79&nbsp;🟢&nbsp;↓ | 32.85&nbsp;🟢&nbsp;↓ | 3.64&nbsp;🟢&nbsp;↓ | 33.54&nbsp;🔴&nbsp;↑ |
-| [+ Feed-forward chunk 1024](ltx23-video-details.md#linux-cumulative-model-features) | 263.65&nbsp;🟢&nbsp;↓ | 32.96&nbsp;🟢&nbsp;↓ | 3.11&nbsp;🟢&nbsp;↓ | 33.53&nbsp;🔴&nbsp;↑ |
-| [+ Normalization chunk 1024](ltx23-video-details.md#linux-cumulative-model-features) | 264.41&nbsp;🟢&nbsp;↓ | 33.05&nbsp;🟢&nbsp;↓ | 3.14&nbsp;🟢&nbsp;↓ | 33.53&nbsp;🔴&nbsp;↑ |
+| [Control: no features](ltx23-video-details.md#linux-cumulative-model-features) | 266.20 | 33.27 | 7.69 | 32.96 |
+| [+ RoPE reuse](ltx23-video-details.md#linux-cumulative-model-features) | 261.75&nbsp;🟢&nbsp;↓ | 32.72&nbsp;🟢&nbsp;↓ | 7.63&nbsp;🟢&nbsp;↓ | 33.47&nbsp;🔴&nbsp;↑ |
+| [+ Compact timesteps](ltx23-video-details.md#linux-cumulative-model-features) | 258.72&nbsp;🟢&nbsp;↓ | 32.34&nbsp;🟢&nbsp;↓ | 5.94&nbsp;🟢&nbsp;↓ | 33.45&nbsp;🔴&nbsp;↑ |
+| [+ In-place residuals](ltx23-video-details.md#linux-cumulative-model-features) | 258.66&nbsp;🟢&nbsp;↓ | 32.33&nbsp;🟢&nbsp;↓ | 5.07&nbsp;🟢&nbsp;↓ | 33.45&nbsp;🔴&nbsp;↑ |
+| [+ Fused RMS modulation](ltx23-video-details.md#linux-cumulative-model-features) | 257.19&nbsp;🟢&nbsp;↓ | 32.15&nbsp;🟢&nbsp;↓ | 5.15&nbsp;🟢&nbsp;↓ | 33.45&nbsp;🔴&nbsp;↑ |
+| [+ Fused rotary pair](ltx23-video-details.md#linux-cumulative-model-features) | 251.17&nbsp;🟢&nbsp;↓ | 31.40&nbsp;🟢&nbsp;↓ | 5.10&nbsp;🟢&nbsp;↓ | 33.45&nbsp;🔴&nbsp;↑ |
+| [+ Phase modulation](ltx23-video-details.md#linux-cumulative-model-features) | 250.58&nbsp;🟢&nbsp;↓ | 31.32&nbsp;🟢&nbsp;↓ | 4.06&nbsp;🟢&nbsp;↓ | 33.45&nbsp;🔴&nbsp;↑ |
+| [+ Frame modulation](ltx23-video-details.md#linux-cumulative-model-features) | 247.73&nbsp;🟢&nbsp;↓ | 30.97&nbsp;🟢&nbsp;↓ | 3.55&nbsp;🟢&nbsp;↓ | 33.44&nbsp;🔴&nbsp;↑ |
+| [+ Feed-forward chunk 1024](ltx23-video-details.md#linux-cumulative-model-features) | 248.96&nbsp;🟢&nbsp;↓ | 31.12&nbsp;🟢&nbsp;↓ | 3.05&nbsp;🟢&nbsp;↓ | 33.45&nbsp;🔴&nbsp;↑ |
+| [+ Normalization chunk 1024](ltx23-video-details.md#linux-cumulative-model-features) | 249.39&nbsp;🟢&nbsp;↓ | 31.17&nbsp;🟢&nbsp;↓ | 3.05&nbsp;🟢&nbsp;↓ | 33.44&nbsp;🔴&nbsp;↑ |
 
 #### VAE decode
 
 | Cumulative case | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
 | --- | ---: | ---: | ---: |
-| [Control: no features](ltx23-video-details.md#linux-cumulative-model-features) | 19.75 | 5.47 | 14.55 |
-| [+ RoPE reuse](ltx23-video-details.md#linux-cumulative-model-features) | 20.85&nbsp;🔴&nbsp;↑ | 5.33&nbsp;🟢&nbsp;↓ | 14.28&nbsp;🟢&nbsp;↓ |
-| [+ Compact timesteps](ltx23-video-details.md#linux-cumulative-model-features) | 19.76&nbsp;🔴&nbsp;↑ | 5.34&nbsp;🟢&nbsp;↓ | 14.35&nbsp;🟢&nbsp;↓ |
-| [+ In-place residuals](ltx23-video-details.md#linux-cumulative-model-features) | 19.34&nbsp;🟢&nbsp;↓ | 4.72&nbsp;🟢&nbsp;↓ | 14.52&nbsp;🟢&nbsp;↓ |
-| [+ Fused RMS modulation](ltx23-video-details.md#linux-cumulative-model-features) | 19.59&nbsp;🟢&nbsp;↓ | 4.70&nbsp;🟢&nbsp;↓ | 14.61&nbsp;🔴&nbsp;↑ |
-| [+ Fused rotary pair](ltx23-video-details.md#linux-cumulative-model-features) | 19.07&nbsp;🟢&nbsp;↓ | 4.70&nbsp;🟢&nbsp;↓ | 14.17&nbsp;🟢&nbsp;↓ |
-| [+ Phase modulation](ltx23-video-details.md#linux-cumulative-model-features) | 19.13&nbsp;🟢&nbsp;↓ | 4.73&nbsp;🟢&nbsp;↓ | 13.60&nbsp;🟢&nbsp;↓ |
-| [+ Frame modulation](ltx23-video-details.md#linux-cumulative-model-features) | 19.73&nbsp;🟢&nbsp;↓ | 4.72&nbsp;🟢&nbsp;↓ | 14.54&nbsp;🟢&nbsp;↓ |
-| [+ Feed-forward chunk 1024](ltx23-video-details.md#linux-cumulative-model-features) | 19.56&nbsp;🟢&nbsp;↓ | 4.69&nbsp;🟢&nbsp;↓ | 14.71&nbsp;🔴&nbsp;↑ |
-| [+ Normalization chunk 1024](ltx23-video-details.md#linux-cumulative-model-features) | 19.22&nbsp;🟢&nbsp;↓ | 4.73&nbsp;🟢&nbsp;↓ | 14.43&nbsp;🟢&nbsp;↓ |
+| [Control: no features](ltx23-video-details.md#linux-cumulative-model-features) | 19.00 | 7.17 | 13.91 |
+| [+ RoPE reuse](ltx23-video-details.md#linux-cumulative-model-features) | 18.97&nbsp;🟢&nbsp;↓ | 6.84&nbsp;🟢&nbsp;↓ | 14.03&nbsp;🔴&nbsp;↑ |
+| [+ Compact timesteps](ltx23-video-details.md#linux-cumulative-model-features) | 18.88&nbsp;🟢&nbsp;↓ | 5.21&nbsp;🟢&nbsp;↓ | 13.83&nbsp;🟢&nbsp;↓ |
+| [+ In-place residuals](ltx23-video-details.md#linux-cumulative-model-features) | 18.87&nbsp;🟢&nbsp;↓ | 4.62&nbsp;🟢&nbsp;↓ | 13.91 |
+| [+ Fused RMS modulation](ltx23-video-details.md#linux-cumulative-model-features) | 18.80&nbsp;🟢&nbsp;↓ | 4.65&nbsp;🟢&nbsp;↓ | 14.37&nbsp;🔴&nbsp;↑ |
+| [+ Fused rotary pair](ltx23-video-details.md#linux-cumulative-model-features) | 19.00 | 4.62&nbsp;🟢&nbsp;↓ | 14.24&nbsp;🔴&nbsp;↑ |
+| [+ Phase modulation](ltx23-video-details.md#linux-cumulative-model-features) | 18.95&nbsp;🟢&nbsp;↓ | 4.62&nbsp;🟢&nbsp;↓ | 14.24&nbsp;🔴&nbsp;↑ |
+| [+ Frame modulation](ltx23-video-details.md#linux-cumulative-model-features) | 18.86&nbsp;🟢&nbsp;↓ | 4.62&nbsp;🟢&nbsp;↓ | 14.13&nbsp;🔴&nbsp;↑ |
+| [+ Feed-forward chunk 1024](ltx23-video-details.md#linux-cumulative-model-features) | 19.44&nbsp;🔴&nbsp;↑ | 4.62&nbsp;🟢&nbsp;↓ | 14.43&nbsp;🔴&nbsp;↑ |
+| [+ Normalization chunk 1024](ltx23-video-details.md#linux-cumulative-model-features) | 19.60&nbsp;🔴&nbsp;↑ | 4.62&nbsp;🟢&nbsp;↓ | 14.37&nbsp;🔴&nbsp;↑ |
 
 #### Output checks and recommendations
 
-These are cumulative observations, including interactions with previously
-enabled features. They do not measure each feature in isolation.
+These recommendations apply to this cumulative workload. Each addition was
+measured once; small latency differences are not evidence of a repeatable
+speedup or regression.
 
-The lowest denoise time was observed with fused rotary pair (259.77 s),
-but one run does not establish a repeatable speed gain. Modulation and
-chunking mainly helped GPU memory. Normalization chunking added no further
-sampled memory saving.
+The first eight MP4s, from the control through frame modulation, are
+byte-identical. Adding feed-forward chunking changes the MP4 hash (PSNR Y
+41.42 dB, SSIM Y 0.979 against the control); normalization chunking produces
+the same hash as that preceding chunked case. Visual quality of the chunked
+Linux output has not been reviewed.
 
-The first eight MP4s are byte-identical to the no-feature control. The two
-chunked MP4s are identical to each other and differ from the control. The user
-assessed their shared output as good overall, with mild artifacts similar to
-the Windows observation. The affected decoded frames have not been compared
-with the control; the artifacts' origin and attribution to chunking are not
-established. Inspect output quality when selecting the chunked chain.
-
-The final case reduced denoise peak from 7.67 to 3.14 GiB, while full-run
-peak fell from 7.67 to 4.73 GiB because other phases still consume GPU memory.
-Final denoise/full-run latency was 264.41/311.94 s versus 271.79/320.57 s
-for the control. Treat these timing differences in light of the interrupted,
-calibration-interleaved series. The separate runtime and attention controls
-remain unchanged.
+Through frame modulation, denoising fell from 266.20 s to 247.73 s (−6.9%)
+and the full run from 320.17 s to 301.17 s (−5.9%) with the same output,
+while the denoise peak fell from 7.69 GiB to 3.55 GiB. Chunking lowered the
+denoise peak further, to 3.05 GiB, without a speed gain. Global peak stayed
+at 4.62 GiB from phase modulation onward because other phases also consume
+GPU memory. Use the non-chunked chain for exact output; add chunking when
+extra denoise headroom matters.
 
 #### Preview the recipes
 
@@ -278,8 +264,8 @@ python -B benchmarks/run_benchmark.py --platform linux --recipe ltx23-video-8s -
 ```
 
 The queue uses the reviewed runtime checkpoint and conditioning files. Supply
-`--ffmpeg-bin` when needed. `--session-action continue` preserves verified stages; it never
-turns the interrupted attempt into an accepted measurement.
+`--ffmpeg-bin` when needed, and `--reference-manifest` to select a specific
+control session. `--session-action continue` preserves verified stages.
 
 <a id="qwen-image"></a>
 
