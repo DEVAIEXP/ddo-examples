@@ -4,8 +4,7 @@ from importlib import import_module
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-# Local checkout until the custom-block repository is published; then a Hub ID at a reviewed revision.
-DEFAULT_SOURCE = ROOT / "modular_diffusers" / "custom_blocks" / "minimax_h3"
+DEFAULT_REPOSITORY = "elismasilva/minimax_h3_video_custom_blocks"
 REQUIRED_EXPORTS = (
     "MiniMaxH3TextEncoderStep",
     "MiniMaxH3NoKeyframeAnchorsStep",
@@ -24,8 +23,9 @@ REQUIRED_EXPORTS = (
 
 
 def add_custom_blocks_arguments(parser):
-    parser.add_argument("--custom-blocks", default=str(DEFAULT_SOURCE),
-                        help="Trusted Hub code repository or local MiniMax-H3 custom-block checkout.")
+    parser.add_argument("--custom-blocks", default=DEFAULT_REPOSITORY,
+                        help=f"Trusted Hub code repository (default {DEFAULT_REPOSITORY}) or local MiniMax-H3 "
+                             "custom-block checkout.")
     parser.add_argument("--custom-blocks-revision", help="Hub code revision (prefer a published commit SHA).")
 
 

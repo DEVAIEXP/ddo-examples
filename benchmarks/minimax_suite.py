@@ -41,7 +41,7 @@ import sys
 RECIPE = "minimax-h3-1280"
 MODEL = "MiniMaxAI/MiniMax-H3"
 SNAPSHOT = "12253298adb81e36757eabebb81d2ba1c0cc70cc"
-BLOCKS_REVISION = "97cf8abee2e84db6f107810b0a393e0674329db8"
+BLOCKS_REVISION = "68aca18b802ea93b7a920289437870f78d953d00"
 PROMPT = ("integrated_multimodal_description: Static medium close-up of a woman sitting at a kitchen table in soft "
           "morning window light, looking at the camera and speaking calmly in English about her plans for the day. "
           "Her face, hands and a steaming mug stay in frame; the background is a softly blurred kitchen. Only her "
@@ -98,6 +98,29 @@ def default_table(output_root, platform, workflow="t2va"):
     return Path(output_root).resolve() / platform / RECIPE / "adaln_tables" / f"{workflow}_124f_20grid.safetensors"
 
 
+def resolve_int8_source(plan, family, resolver=None):
+    """Freeze a Hub INT8 source to a local snapshot holding only the family's partition."""
+    from scripts.helpers.model_sources import is_hub_id, resolve_model_source
+
+    sources = {case["int8_checkpoint"] for case in plan["cases"].values() if case["int8_checkpoint"]}
+    hub = [source for source in sources if is_hub_id(source)]
+    if not hub:
+        return
+    subfolder = "transformer_ref" if family == "reference" else "transformer"
+    resolver = resolver or (lambda source: resolve_model_source(
+        source, allow_patterns=[f"{subfolder}/*", "*.md", "LICENSE*", "NOTICE*"]))
+    resolved = {source: str(resolver(source)) for source in hub}
+    for case in plan["cases"].values():
+        if case["int8_checkpoint"] in resolved:
+            local = resolved[case["int8_checkpoint"]]
+            for stage in case["stages"]:
+                command = stage["command"]
+                if "--int8-transformer" in command:
+                    command[command.index("--int8-transformer") + 1] = local
+            case["int8_checkpoint"] = local
+    plan["hub_model_sources"] = {**plan.get("hub_model_sources", {}), **resolved}
+
+
 def int8_record(root, family):
     """The conversion record of the partition the family runs."""
     return Path(root) / ("transformer_ref" if family == "reference" else "transformer") / "int8_quantization.json"
@@ -150,12 +173,12 @@ def build_plan(suite, args):
         if args.case not in names:
             raise ValueError(f"{args.case} is not in the {args.family} family")
         names = (args.case,)
+    from scripts.helpers.model_sources import MINIMAX_H3_INT8, source_argument
+
     int8 = [name for name in names if name in INT8_CASES]
-    if int8 and args.int8_checkpoint is None:
-        subfolder = " --subfolder transformer_ref" if reference else ""
-        raise ValueError("Pass --int8-checkpoint with a transformer converted by "
-                         f"scripts/minimax_h3/convert_int8_transformer.py{subfolder}, or select a "
-                         "BF16 --case.")
+    # Without --int8-checkpoint the INT8 cases use the published Hub repository; main() freezes it to a local
+    # snapshot of the family's partition before the identity checks.
+    int8_source = source_argument(args.int8_checkpoint or MINIMAX_H3_INT8) if int8 else None
     folder = suite.ROOT / "scripts/minimax_h3"
     common = ["--model-path", str(checkpoint), "--local-files-only", "--custom-blocks", str(blocks),
               *reference_options, "--prompt", prompt, "--width", str(WIDTH), "--height", str(HEIGHT),
@@ -188,7 +211,7 @@ def build_plan(suite, args):
             command += _set_value(ATTENTION_OPTIONS, "--transformer-attention",
                                   ATTENTION_BY_CASE.get(name, "flash-attn2"))
         if name in INT8_CASES:
-            command += ["--int8-transformer", str(Path(args.int8_checkpoint).resolve())]
+            command += ["--int8-transformer", int8_source]
         stages = []
         if features and not table_stage_added:
             table_command = _set_value(_set_value(command, "--width", str(TABLE_SIZE[0])),
@@ -206,7 +229,7 @@ def build_plan(suite, args):
         cases[name] = {
             "recipe": RECIPE, "preset": None if leaf else "one_shot_fast" if sdnq else "auto", "profile": profile,
             "dispatcher": None, "hold": None, "stages": stages, "adaln_table": str(table) if features else None,
-            "int8_checkpoint": str(Path(args.int8_checkpoint).resolve()) if name in INT8_CASES else None,
+            "int8_checkpoint": int8_source if name in INT8_CASES else None,
             "sdnq_checkpoint": str(sdnq_checkpoint) if sdnq else None,
             "workflow": "ref2va" if reference else "t2va", "prompt": prompt, "references": references,
             "chunk_rows": int(chunk) if features else 0,
@@ -365,8 +388,9 @@ def main(suite, run):
     parser.add_argument("--checkpoint", type=Path, help=suite.CHECKPOINT_HELP)
     parser.add_argument("--custom-blocks", type=Path)
     parser.add_argument("--int8-checkpoint", type=Path,
-                        help="Root folder of a transformer converted locally with "
-                             "scripts/minimax_h3/convert_int8_transformer.py (INT8 cases).")
+                        help="INT8 transformer of the INT8 cases: a Hub repository with the converted layout "
+                             "(default: elismasilva/minimax_h3_int8_convrot256_g128; only the family's partition is "
+                             "downloaded) or a root folder converted with scripts/minimax_h3/convert_int8_transformer.py.")
     parser.add_argument("--sdnq-model-path", type=Path,
                         help=f"Local {SDNQ_MODEL} snapshot (precision family). By default the pinned revision is "
                              "used from the Hugging Face cache; only its transformer is fetched when missing.")
@@ -397,6 +421,7 @@ def main(suite, run):
         return
     if (args.platform == "windows") != (sys.platform == "win32"):
         parser.error(f"Run the {args.platform} recipe on {args.platform}.")
+    resolve_int8_source(plan, args.family)
     plan["ffprobe"] = resolve_ffprobe(args.ffmpeg_bin)
     for case in plan["cases"].values():
         case["ffprobe"] = plan["ffprobe"]

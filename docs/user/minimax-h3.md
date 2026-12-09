@@ -8,7 +8,7 @@ from host memory with DDO.
 
 > **Experimental.** MiniMax-H3 support is a pre-release integration measured on
 > one machine, under Windows and native Linux; WSL was not measured. The
-> measurements used DDO and allocator `0.1.0rc6`; the `0.1.0rc5` packages were not measured with this model. The
+> measurements used DDO and allocator `0.1.0rc6`, the first packages that support this model. The
 > runners require Diffusers 0.43.0 or later.
 
 ## Model, license and requirements
@@ -25,11 +25,17 @@ The runners use the
 [MiniMax-H3 custom blocks](https://huggingface.co/elismasilva/minimax_h3_video_custom_blocks)
 with official Diffusers. The custom blocks hold the model code and the
 optimizations measured in the [benchmarks](../benchmarks/minimax-h3.md). Complete
-[installation](setup.md) first, then prepare the code clone:
+[installation](setup.md) first. The runners load the custom blocks from that Hub
+repository by default (its `main` branch, through the Hugging Face cache); pass
+`--custom-blocks-revision <commit-sha>` to pin a revision, or `--custom-blocks`
+with a local checkout. The benchmark controller uses a local clone at its
+pinned revision; prepare it with:
 
 ```powershell
 python -B scripts/setup_custom_blocks.py --model minimax_h3
 ```
+
+Custom blocks execute Python: review their source before trusting them.
 
 Requirements of the measured setup:
 
@@ -60,7 +66,7 @@ folder, and `--local-files-only` for offline runs with all files cached.
 | --- | --- |
 | `run_dynamic_modular_vmm.py` | DDO `vmm_fast` runner with the model optimizations; the recommended entry |
 | `run_diffusers_leaf.py` | Staged control with official Diffusers leaf offload |
-| `convert_int8_transformer.py` | One-time local conversion for the experimental [INT8 transformer](#int8-transformer-experimental) |
+| `convert_int8_transformer.py` | Optional local conversion for the experimental [INT8 transformer](#int8-transformer-experimental); the converted weights are also published |
 | `run_dynamic_modular_sdnq.py` | Comparison runner for a saved SDNQ transformer on DDO's `sdnq_runtime` (see the [benchmarks](../benchmarks/minimax-h3.md#comparison-with-a-saved-sdnq-int8-transformer)) |
 | `run_block_influence_diagnostics.py` | Diagnostic: per-block update size across forwards (used to choose cache spans) |
 | `run_block_kernel_profile.py` | Diagnostic: kernel time split of one resident transformer block |
@@ -192,24 +198,32 @@ validated only on an RTX 3060 Ti; GPUs without BF16 support, such as the RTX 20
 series, are not supported. The first forward of a new weight shape also selects
 the matrix-multiplication tiling and caches it on disk.
 
-Convert the transformer once. The conversion reads the original checkpoint,
-quantizes the block linears with a group-256 Hadamard rotation and one scale per
-128 input columns, and writes about 20 GiB:
+The converted weights are published in
+[`elismasilva/minimax_h3_int8_convrot256_g128`](https://huggingface.co/elismasilva/minimax_h3_int8_convrot256_g128).
+Add this option to the exact or fast recipe, with the high-resolution options:
+
+```powershell
+  --int8-transformer `
+```
+
+Without a value, `--int8-transformer` uses that repository through the Hugging
+Face cache and downloads only the partition of the selected workflow, about
+20 GiB: `transformer` for `t2va`, `transformer_ref` for
+[`ref2va`](#reference-guided-generation-ref2va). With `--local-files-only`, the
+partition must already be in the cache. The weights are derived from
+`MiniMaxAI/MiniMax-H3` and remain under its license; the repository includes a
+`NOTICE` and a copy of the license (`LICENSE-MiniMax-H3`).
+
+To convert the transformer yourself instead, run the converter once. It reads
+the original checkpoint, quantizes the block linears with a group-256 Hadamard
+rotation and one scale per 128 input columns, writes about 20 GiB and the same
+`NOTICE` and license copy, and its output folder is passed as the value of
+`--int8-transformer`. Add `--subfolder transformer_ref` to convert the `ref2va`
+partition into the same folder:
 
 ```powershell
 python -B scripts/minimax_h3/convert_int8_transformer.py `
   --output D:/models/MiniMax-H3-int8-g128
-```
-
-The converted weights are derived from `MiniMaxAI/MiniMax-H3` and remain under
-its license; the conversion writes a `NOTICE` and a copy of the license
-(`LICENSE-MiniMax-H3`) next to them. For the
-[`ref2va` workflow](#reference-guided-generation-ref2va), convert its partition
-into the same folder with `--subfolder transformer_ref`. Then add these options
-to the exact or fast recipe, with the high-resolution options:
-
-```powershell
-  --int8-transformer D:/models/MiniMax-H3-int8-g128 `
 ```
 
 The INT8 transformer needs `--adaln-free-transformer` and `--adaln-table`,

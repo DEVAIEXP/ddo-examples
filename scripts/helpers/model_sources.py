@@ -6,6 +6,13 @@ import re
 QWEN_BF16_VAE = "elismasilva/qwen-image-2.1-bf16-vae"
 LTX_VIDEO_FP8 = "elismasilva/ltx2.3_video_fp8_distilled_transformer"
 LTX_VIDEO_INT8 = "elismasilva/ltx2.3_int8_convrot256_g128"
+MINIMAX_H3_INT8 = "elismasilva/minimax_h3_int8_convrot256_g128"
+HUB_ID = r"[\w.-]+/[\w.-]+"
+
+
+def is_hub_id(value):
+    """True for an `owner/name` repository ID that is not an existing local folder."""
+    return bool(re.fullmatch(HUB_ID, str(value))) and not Path(value).is_dir() and not str(value).startswith(".")
 
 
 def source_argument(source):
@@ -19,16 +26,20 @@ def source_argument(source):
     return str(path.resolve())
 
 
-def resolve_model_source(source, *, local_files_only=False):
-    """Use the standard Hub cache; offline mode only accepts an existing snapshot."""
+def resolve_model_source(source, *, local_files_only=False, allow_patterns=None):
+    """Use the standard Hub cache; offline mode only accepts an existing snapshot.
+
+    `allow_patterns` limits a Hub download to the files a run needs, such as one transformer partition.
+    """
     value = source_argument(source)
     if Path(value).is_dir():
         return Path(value)
-    if not re.fullmatch(r"[\w.-]+/[\w.-]+", value):
+    if not re.fullmatch(HUB_ID, value):
         raise ValueError(f"Model directory does not exist: {source}")
     from huggingface_hub import snapshot_download
 
-    return Path(snapshot_download(repo_id=value, local_files_only=local_files_only))
+    options = {"allow_patterns": allow_patterns} if allow_patterns else {}
+    return Path(snapshot_download(repo_id=value, local_files_only=local_files_only, **options))
 
 
 def resolve_plan_sources(plan):

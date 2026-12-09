@@ -234,3 +234,72 @@ def test_expanded_key_value_heads_matches_grouped_attention_and_restores_the_def
         expanded, _ = sdpa_attention.sdpa_attention_forward(Module(), query, key, value, None)
     assert sdpa_attention.use_gqa_in_sdpa is original
     assert torch.allclose(grouped, expanded, atol=1e-6)
+
+
+def test_int8_transformer_accepts_the_hub_repository_without_downloading_at_parse(tmp_path):
+    from scripts.helpers.model_sources import MINIMAX_H3_INT8
+
+    base = ["--adaln-free-transformer", "--adaln-table", str(tmp_path / "t.safetensors")]
+    assert parse(base + ["--int8-transformer"]).int8_transformer == MINIMAX_H3_INT8
+    assert parse(base + ["--int8-transformer", "someone/other-int8"]).int8_transformer == "someone/other-int8"
+    with pytest.raises(SystemExit):
+        parse(base + ["--int8-transformer", "missing-folder"])
+
+
+@pytest.mark.parametrize("workflow, subfolder", [("t2va", "transformer"), ("ref2va", "transformer_ref")])
+def test_int8_hub_id_downloads_only_the_workflow_partition_before_loading(tmp_path, monkeypatch, workflow, subfolder):
+    import scripts.helpers.model_sources as sources
+
+    snapshot = tmp_path / "snapshot"
+    (snapshot / subfolder).mkdir(parents=True)
+    (snapshot / subfolder / "int8_quantization.json").write_text("{}")
+    seen = []
+
+    def resolve(source, *, local_files_only=False, allow_patterns=None):
+        seen.append((source, local_files_only, allow_patterns))
+        return snapshot
+
+    monkeypatch.setattr(sources, "resolve_model_source", resolve)
+    image = tmp_path / "ref.png"
+    image.write_bytes(b"png")
+    argv = ["--workflow", workflow, "--adaln-free-transformer", "--adaln-table", str(tmp_path / "t.safetensors"),
+            "--int8-transformer", "--local-files-only"]
+    if workflow == "ref2va":
+        argv += ["--prompt", "p", "--reference-image", str(image)]
+    parse(argv)
+    module = sys.modules["scripts.minimax_h3.run_dynamic_modular_vmm"]
+    monkeypatch.setitem(sys.modules, "diffusers", None)  # stop at the first heavy import after the resolution
+    with pytest.raises(ImportError):
+        module.main(argv)
+    assert seen == [(sources.MINIMAX_H3_INT8, True, [f"{subfolder}/*", "*.md", "LICENSE*", "NOTICE*"])]
+
+
+def test_custom_blocks_default_to_the_hub_repository():
+    from scripts.helpers.minimax_h3_custom_blocks import DEFAULT_REPOSITORY
+
+    assert DEFAULT_REPOSITORY == "elismasilva/minimax_h3_video_custom_blocks"
+    args = parse([])
+    assert args.custom_blocks == DEFAULT_REPOSITORY and args.custom_blocks_revision is None
+
+
+def test_hub_custom_blocks_load_a_snapshot_of_the_code_only(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import scripts.helpers.minimax_h3_custom_blocks as loader
+
+    code = tmp_path / "snapshots" / ("b" * 40)
+    code.mkdir(parents=True)
+    (code / "modular_config.json").write_text("{}")
+    calls = []
+    monkeypatch.setitem(sys.modules, "huggingface_hub", SimpleNamespace(
+        snapshot_download=lambda **kwargs: calls.append(kwargs) or str(code)))
+    module = SimpleNamespace(**{name: object() for name in loader.REQUIRED_EXPORTS})
+    blocks = type("Blocks", (), {"__module__": "fake_minimax_blocks"})()
+    monkeypatch.setitem(sys.modules, "fake_minimax_blocks", module)
+    monkeypatch.setitem(sys.modules, "diffusers", SimpleNamespace(
+        ModularPipelineBlocks=SimpleNamespace(from_pretrained=lambda *a, **k: blocks)))
+    result, metadata = loader.load_custom_blocks(SimpleNamespace(
+        custom_blocks=loader.DEFAULT_REPOSITORY, custom_blocks_revision="published-sha", local_files_only=True))
+    assert result is module
+    assert calls == [{"repo_id": loader.DEFAULT_REPOSITORY, "revision": "published-sha",
+                      "allow_patterns": ["*.py", "*.json"], "local_files_only": True}]
+    assert metadata["source"] == "hub_snapshot" and metadata["resolved_revision"] == "b" * 40

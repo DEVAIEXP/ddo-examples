@@ -111,9 +111,13 @@ def test_feature_session_completes_without_the_cumulative_ltx_summary(tmp_path, 
                for record in state["cases"].values())
 
 
-def test_int8_cases_need_a_converted_checkpoint(tmp_path):
-    with pytest.raises(ValueError, match="--int8-checkpoint"):
-        minimax.build_plan(suite, options(tmp_path, family="model-features"))
+def test_int8_cases_default_to_the_hub_checkpoint(tmp_path):
+    plan = minimax.build_plan(suite, options(tmp_path, family="model-features"))
+    hub = "elismasilva/minimax_h3_int8_convrot256_g128"
+    assert plan["cases"]["exact-recipe-int8"]["int8_checkpoint"] == hub
+    command = plan["cases"]["exact-recipe-int8"]["stages"][-1]["command"]
+    assert command[command.index("--int8-transformer") + 1] == hub
+    assert plan["cases"]["exact-recipe"]["int8_checkpoint"] is None
     plan = minimax.build_plan(suite, options(tmp_path, family="model-features", case="fast-recipe"))
     assert list(plan["cases"]) == ["fast-recipe"]
     with pytest.raises(ValueError, match="not in the runtime family"):
@@ -278,8 +282,8 @@ def test_reference_cases_need_user_media_and_keep_their_own_chunks(tmp_path, mon
                                           reference_audio=tmp_path / "none.wav",
                                           reference_prompt_file=tmp_path / "none.txt"))
     media = reference_media(tmp_path)
-    with pytest.raises(ValueError, match="--subfolder transformer_ref"):
-        minimax.build_plan(suite, options(tmp_path, family="reference", **media))
+    hub = minimax.build_plan(suite, options(tmp_path, family="reference", **media))
+    assert hub["cases"]["ref2va-exact-int8"]["int8_checkpoint"] == "elismasilva/minimax_h3_int8_convrot256_g128"
     converted = converted_root(tmp_path)
     plan = minimax.build_plan(suite, options(tmp_path, family="reference", int8_checkpoint=converted, **media))
     assert list(plan["cases"]) == list(minimax.REFERENCE_CASES)
@@ -331,8 +335,6 @@ def test_reference_evidence(tmp_path, monkeypatch, mutation):
 def test_attention_cases_swap_only_the_kernel_of_the_fast_recipes(tmp_path, monkeypatch):
     no_cuda(monkeypatch)
     converted = converted_root(tmp_path)
-    with pytest.raises(ValueError, match="--int8-checkpoint"):
-        minimax.build_plan(suite, options(tmp_path, family="attention"))
     features = minimax.build_plan(suite, options(tmp_path, family="model-features", int8_checkpoint=converted))
     plan = minimax.build_plan(suite, options(tmp_path, family="attention", int8_checkpoint=converted))
     assert list(plan["cases"]) == list(minimax.ATTENTION_CASES)
@@ -374,3 +376,24 @@ def test_attention_evidence_requires_the_applied_kernel(tmp_path, monkeypatch, m
             minimax.verify_stage(suite, case, "measure", output, output / "profiles")
     else:
         assert len(minimax.verify_stage(suite, case, "measure", output, output / "profiles")) == 2
+
+
+def test_hub_int8_source_is_frozen_to_the_family_partition(tmp_path):
+    plan = minimax.build_plan(suite, options(tmp_path, family="model-features"))
+    snapshot = tmp_path / "snapshot"
+    calls = []
+    minimax.resolve_int8_source(plan, "model-features", resolver=lambda source: calls.append(source) or snapshot)
+    assert calls == ["elismasilva/minimax_h3_int8_convrot256_g128"]
+    case = plan["cases"]["exact-recipe-int8"]
+    assert case["int8_checkpoint"] == str(snapshot)
+    assert all(stage["command"][stage["command"].index("--int8-transformer") + 1] == str(snapshot)
+               for stage in case["stages"] if "--int8-transformer" in stage["command"])
+    assert plan["hub_model_sources"] == {"elismasilva/minimax_h3_int8_convrot256_g128": str(snapshot)}
+
+
+def test_local_int8_folder_is_not_resolved_again(tmp_path):
+    converted = converted_root(tmp_path)
+    plan = minimax.build_plan(suite, options(tmp_path, family="model-features", int8_checkpoint=converted))
+    minimax.resolve_int8_source(plan, "model-features", resolver=lambda source: pytest.fail("no Hub call"))
+    assert plan["cases"]["exact-recipe-int8"]["int8_checkpoint"] == str(converted.resolve())
+    assert "hub_model_sources" not in plan

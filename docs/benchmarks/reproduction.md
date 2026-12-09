@@ -220,7 +220,7 @@ recipe and both with the experimental INT8 transformer:
 
 ```shell
 python -B benchmarks/run_benchmark.py --platform windows --recipe minimax-h3-1280 --family runtime --ffmpeg-bin "C:/ffmpeg/bin"
-python -B benchmarks/run_benchmark.py --platform windows --recipe minimax-h3-1280 --family model-features --int8-checkpoint D:/models/MiniMax-H3-int8-g128 --ffmpeg-bin "C:/ffmpeg/bin"
+python -B benchmarks/run_benchmark.py --platform windows --recipe minimax-h3-1280 --family model-features --ffmpeg-bin "C:/ffmpeg/bin"
 ```
 
 The `precision` family runs the saved third-party SDNQ INT8 transformer
@@ -245,7 +245,7 @@ kernel applied. SageAttention needs the `sage` extra; Sol-Attn needs the
 scene and are kept for comparison only:
 
 ```shell
-python -B benchmarks/run_benchmark.py --platform windows --recipe minimax-h3-1280 --family attention --int8-checkpoint D:/models/MiniMax-H3-int8-g128 --ffmpeg-bin "C:/ffmpeg/bin"
+python -B benchmarks/run_benchmark.py --platform windows --recipe minimax-h3-1280 --family attention --ffmpeg-bin "C:/ffmpeg/bin"
 ```
 
 The `reference` family runs the `ref2va` workflow on the `transformer_ref`
@@ -253,11 +253,11 @@ partition with the exact recipe options, in BF16 (`ref2va-exact`) and with the
 INT8 transformer (`ref2va-exact-int8`). The recipe ships no media: pass your own
 image reference, audio reference and a UTF-8 prompt file in the model's
 reference format that cites `<Picture 1>` and `<Audio 1>`. Results therefore
-depend on your media. The INT8 case needs the `transformer_ref` partition
-converted with `--subfolder transformer_ref` into the same root:
+depend on your media. The INT8 case reads the `transformer_ref` partition of
+the INT8 checkpoint:
 
 ```shell
-python -B benchmarks/run_benchmark.py --platform windows --recipe minimax-h3-1280 --family reference --reference-image IMAGE --reference-audio AUDIO --reference-prompt-file PROMPT.txt --int8-checkpoint D:/models/MiniMax-H3-int8-g128 --ffmpeg-bin "C:/ffmpeg/bin"
+python -B benchmarks/run_benchmark.py --platform windows --recipe minimax-h3-1280 --family reference --reference-image IMAGE --reference-audio AUDIO --reference-prompt-file PROMPT.txt --ffmpeg-bin "C:/ffmpeg/bin"
 ```
 
 The BF16 case keeps the 4096-row chunks of the `t2va` rows; the INT8 case uses
@@ -289,10 +289,12 @@ Use `--platform linux` on Linux; the measured Linux rows were run this way. The
 `--case` selection is part of the session identity: to continue an
 interrupted session with `--session-action continue`, repeat the original
 selection, and the controller skips the cases already completed. On an 8 GiB
-card, close other GPU applications before the `ref2va` INT8 case. The INT8 cases need a transformer converted
-once as described in the
-[MiniMax-H3 guide](../user/minimax-h3.md#int8-transformer-experimental); select
-a BF16 `--case` to run without it. The feature, attention and SDNQ cases load a saved
+card, close other GPU applications before the `ref2va` INT8 case. The INT8 cases use the published converted
+transformer `elismasilva/minimax_h3_int8_convrot256_g128` from the Hugging Face
+cache, downloading only the partition the family needs when missing;
+`--int8-checkpoint` selects another Hub ID or a folder converted as described
+in the [MiniMax-H3 guide](../user/minimax-h3.md#int8-transformer-experimental).
+Select a BF16 `--case` to run without it. The feature, attention and SDNQ cases load a saved
 AdaLN table; when it does not exist yet, the first case adds a short 864×480
 stage that computes it. A stage is refused when the GPU link was below its full PCIe
 width, when DDO reports a fault, plan mismatch or transport failure, or when the

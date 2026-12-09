@@ -150,11 +150,14 @@ def parse_args(argv=None):
                         help="Zero-based transformer forwards that reuse the span updates, such as '6,8,10-12'.")
     parser.add_argument("--block-cache-delta-dtype", choices=("float32", "same"), default="float32",
                         help="Storage dtype of the reused span updates (default float32).")
-    parser.add_argument("--int8-transformer", type=Path, metavar="ROOT",
-                        help="Load the transformer from ROOT/transformer, an INT8 W8A8 ConvRot checkpoint converted "
-                             "locally with scripts/minimax_h3/convert_int8_transformer.py; kernels.int8_quant builds "
-                             "the six block linears as group-128 INT8 layers on its Triton kernels (needs "
-                             "--adaln-free-transformer and --adaln-table). Approximate: changes the output.")
+    parser.add_argument("--int8-transformer", nargs="?", const="elismasilva/minimax_h3_int8_convrot256_g128",
+                        metavar="ROOT_OR_HUB_ID",
+                        help="Load the transformer from an INT8 W8A8 ConvRot checkpoint: a Hub repository (default "
+                             "without a value: elismasilva/minimax_h3_int8_convrot256_g128; only the partition of "
+                             "the selected workflow is downloaded) or a folder converted with "
+                             "scripts/minimax_h3/convert_int8_transformer.py. kernels.int8_quant builds the six block "
+                             "linears as group-128 INT8 layers on its Triton kernels (needs --adaln-free-transformer "
+                             "and --adaln-table). Approximate: changes the output.")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/minimax_h3_vmm")
     add_transformer_attention_argument(parser)
     add_text_encoder_arguments(parser)
@@ -213,10 +216,17 @@ def parse_args(argv=None):
         if not args.adaln_free_transformer or args.adaln_table is None:
             parser.error("--int8-transformer needs --adaln-free-transformer and --adaln-table (it has no AdaLN "
                          "projections; a missing table is computed from the original checkpoint).")
+        from scripts.helpers.model_sources import is_hub_id, source_argument
+
         subfolder = transformer_subfolder(args.workflow)
-        if not (args.int8_transformer / subfolder / "int8_quantization.json").is_file():
-            parser.error(f"{args.int8_transformer} has no {subfolder}/int8_quantization.json; convert it first "
-                         f"(convert_int8_transformer.py --subfolder {subfolder}).")
+        args.int8_transformer = source_argument(args.int8_transformer)
+        if Path(args.int8_transformer).is_dir():
+            args.int8_transformer = Path(args.int8_transformer)
+            if not (args.int8_transformer / subfolder / "int8_quantization.json").is_file():
+                parser.error(f"{args.int8_transformer} has no {subfolder}/int8_quantization.json; convert it first "
+                             f"(convert_int8_transformer.py --subfolder {subfolder}).")
+        elif not is_hub_id(args.int8_transformer):
+            parser.error(f"--int8-transformer {args.int8_transformer} is neither a folder nor a Hub repository ID.")
     if args.vae_resident_decoder and args.vae_stream:
         parser.error("--vae-resident-decoder replaces the VAE Leaf; it cannot be combined with --vae-stream.")
     # A ref2va profile is kept apart: another partition and a longer packed sequence (the reference blocks).
@@ -270,6 +280,17 @@ def main(argv=None, transformer_observer=None):
     Its `report()` is stored under `metrics["block_influence"]`.
     """
     args = parse_args(argv)
+    if args.int8_transformer is not None and not isinstance(args.int8_transformer, Path):
+        # A Hub ID: download (or reuse from the Hugging Face cache) only the workflow's partition before any
+        # measured phase.
+        from scripts.helpers.model_sources import resolve_model_source
+
+        subfolder = transformer_subfolder(args.workflow)
+        args.int8_transformer = resolve_model_source(
+            args.int8_transformer, local_files_only=args.local_files_only,
+            allow_patterns=[f"{subfolder}/*", "*.md", "LICENSE*", "NOTICE*"])
+        if not (args.int8_transformer / subfolder / "int8_quantization.json").is_file():
+            raise ValueError(f"{args.int8_transformer} has no {subfolder}/int8_quantization.json.")
     import diffusers
     import psutil
     import torch
