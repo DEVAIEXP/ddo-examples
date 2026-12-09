@@ -26,6 +26,12 @@ They select an explicit Python environment, so activation is not needed during
 installation. Matching packages already installed are reused. Stop if a command
 fails. This guide uses `uv pip`.
 
+Keep the pinned PyTorch build (`torch==2.12.1+cu132`, CPython 3.12). The
+allocator's checked allocation boundary is compiled for it; with another
+PyTorch build the runners still work, but a final GPU allocation failure may
+not be reported as a clear out-of-memory error. See the DDO
+[troubleshooting guide](https://devaiexp.github.io/diffusers-dynamic-offloader/docs/user/troubleshooting/#cudaerrorillegaladdress-after-an-allocation-failure).
+
 ### Choose optional features
 
 Ordinary SDPA recipes need only the basic installation. Installing an extra
