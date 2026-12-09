@@ -1,6 +1,7 @@
 # LTX 2.3 video benchmarks
 
 [Test hardware and platform limits](hardware.md).
+Watch the generated videos on the [samples page](ltx23-video-samples.md).
 
 **Leaf control:** Windows and native Linux use Diffusers leaf offloading with
 `use_stream=True`. WSL uses `use_stream=False` because streamed leaf offloading

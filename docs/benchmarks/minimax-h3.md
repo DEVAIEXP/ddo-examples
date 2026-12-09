@@ -1,6 +1,7 @@
 # MiniMax-H3 benchmarks
 
 [Test hardware and platform limits](hardware.md).
+Watch the generated videos on the [samples page](minimax-h3-samples.md).
 
 MiniMax-H3 generates video with synchronized audio, from text (`t2va`) or guided
 by reference media ([`ref2va`](#ref2va)). Its transformer and
@@ -76,6 +77,19 @@ default on Windows: it peaked at 7.76 GiB and its forwards stayed at
 117.01-117.99 s. DDO took 46.9% less time and less than half the process RSS:
 Leaf reads the transformer through memory-mapped files, so the operating-system
 page cache counts in its RSS. Text encoding took 10.70 s instead of 43.34 s.
+
+The Leaf time on Windows reflects this 8 GiB card, not the Leaf offload
+itself. Above the budget, the NVIDIA driver's default system-memory fallback
+moves GPU memory to system RAM, and the forwards slow down. With that fallback
+disabled, the same Leaf run reached 139.31 s in its second forward, then ran out
+of memory in the third. On native Linux, where no per-process budget applies and
+less GPU memory was already in use (0.47 GiB instead of 1.03 GiB), the same Leaf
+run fit the card and took about 101 s per forward. On Windows, default attention
+adds about 26 s per forward (see
+[Windows and Linux per forward](#windows-and-linux-per-forward)). PyTorch's
+default allocator is not aware of the WDDM budget; DDO's VMM allocator keeps
+the process inside it, which is why `vmm_fast` completes on Windows without
+paging.
 
 ### Runtimes without a MiniMax-H3 row
 
@@ -747,8 +761,11 @@ builds of DDO `0.1.0rc6`; see the [measurement details](minimax-h3-details.md#li
 Two groups differ:
 
 - **Official Leaf.** On Windows this run exceeded the GPU memory budget
-  Windows grants the process (about 7.5 GB) and forwards became slow and
-  irregular; on Linux the same run fit the card and forwards stayed steady.
+  Windows grants the process (about 7.5 GB); the driver's system-memory
+  fallback kept it running, at the cost of slow and irregular forwards. On
+  Linux the same run fit the card and forwards stayed steady: Linux has no
+  per-process budget and started with less GPU memory in use. Without paging, a
+  Windows Leaf forward would take about 127-140 s.
   `vmm_fast` with unmodified blocks stays below that budget on Windows through
   the local budget ceiling, so it falls in the next group.
 - **Rows with the default PyTorch attention** (`vmm_fast` with unmodified

@@ -44,10 +44,12 @@ nav:
       - LTX image phases: docs/benchmarks/ltx23-image-phases.md
       - LTX video: docs/benchmarks/ltx23-video.md
       - LTX video phases: docs/benchmarks/ltx23-video-phases.md
+      - LTX video samples: docs/benchmarks/ltx23-video-samples.md
       - Qwen Image 2.1: docs/benchmarks/qwen-image-21.md
       - Qwen Image 2.1 phases: docs/benchmarks/qwen-image-21-phases.md
       - MiniMax-H3: docs/benchmarks/minimax-h3.md
       - MiniMax-H3 phases: docs/benchmarks/minimax-h3-phases.md
+      - MiniMax-H3 samples: docs/benchmarks/minimax-h3-samples.md
       - Stable Diffusion XL: docs/benchmarks/sdxl.md
       - Stable Diffusion XL phases: docs/benchmarks/sdxl-phases.md
       - Gallery: docs/benchmarks/gallery.md
