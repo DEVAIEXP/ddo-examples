@@ -533,6 +533,48 @@ output is deterministic. Quality against BF16 is shown in the
 [output quality table](ltx23-video.md#output-quality). Each case contributed
 one timed measurement.
 
+<a id="int8-linux"></a>
+
+## Linux / VMM Fast / INT8 transformer
+
+The three Linux INT8 cases use the same workload, build and component routes
+as the [Linux VMM Fast BF16 row](#linux-native): DDO and allocator 0.1.0rc6,
+Torch 2.12.1+cu132, Diffusers 0.43.0, Triton 3.7.1, FlashAttention 2.8.3 and
+driver 615.71.09. The transformer checkpoint, conversion and kernels are those
+described in the [Windows INT8 section](#int8-windows); the controller hashes
+the converted shards, the conversion record and the kernel sources before
+timing. Select `--platform linux --recipe ltx23-video-8s --family precision`
+with `--case int8-g128`, `--case int8-g128-flash-attn2` or
+`--case int8-g128-sol-attn`. Each case runs one measurement stage at the
+structural VMM floor without a calibrated profile. `systemd-oomd` was active
+for these runs.
+
+The first INT8 measurement on this machine, with default SDPA, included the
+one-time Triton kernel tuning in its timed first step (31.62 s versus about
+25.7 s for the later steps). That measurement is preserved but not shown; the
+published SDPA row is a repeat with the tuning cache in place, and its MP4 is
+byte-identical to the first one. The FlashAttention 2 and Sol measurements
+already ran with the cache in place.
+
+| Case | Denoise (s) | Tracked total (s) | Change vs BF16, same attention (denoise / total) |
+| --- | ---: | ---: | ---: |
+| INT8 / default SDPA | 206.56 | 255.43 | −22.4% / −20.2% |
+| INT8 / FlashAttention 2 | 203.07 | 251.07 | −21.5% / −19.7% |
+| INT8 / Sol-Attn (sparse) | 146.16 | 194.42 | −28.4% / −24.9% |
+
+Peak process RSS was 27.10 GiB to 27.12 GiB versus 33.02 GiB to 33.03 GiB for
+BF16, and the absolute GPU peak 7.52 GiB in all three INT8 runs. Transformer
+attachment took about 4 s versus about 9 s for BF16. The transformer reports
+record 2681 prefetch hits, 32 completed faults and no fault, prefetch or
+source failure. The FlashAttention 2 and Sol cases recorded every video
+self-attention layer on the requested kernel with zero fallback calls; Sol
+uses FlashAttention 2 in block 0 and Sol in blocks 1–47, as in BF16.
+
+Each MP4 passed the 1280×704, 193-frame and audio checks. Quality against BF16
+is shown in the
+[output quality table](ltx23-video.md#linux-int8-output-quality). Each case
+contributed one timed measurement.
+
 ## Residual CPU source detachment
 
 Selected Windows validation on 2026-10-28 used distilled BF16 LTX 2.3, a

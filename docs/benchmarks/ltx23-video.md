@@ -430,6 +430,78 @@ visible artifacts. Sol itself changes the content relative to dense attention,
 so the Sol rows stay close to BF16 Sol rather than to SDPA. See the
 [INT8 phase measurements](ltx23-video-phases.md#windows-int8).
 
+<a id="linux-int8"></a>
+
+## Linux — INT8 transformer, 8-second workload
+
+Same eight-second recipe, component routes and build as the Linux VMM Fast
+BF16 rows above. Only the transformer changes: its 1344 attention and
+feed-forward linears use the experimental
+[INT8 W8A8 kernels](../user/kernels.md#int8-linears-for-minimax-h3-and-ltx-video),
+loaded from the same converted checkpoint as the Windows rows. The INT8
+transformer runs at the structural VMM floor without a capacity profile.
+Each INT8 row compares with the BF16 row of the same self-attention method,
+directly above it; arrows follow that pairing. See the
+[INT8 measurement details](ltx23-video-details.md#int8-linux).
+
+#### Full run
+
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [BF16 / default SDPA](ltx23-video-details.md#linux-native) (reference) | 320.17 | 7.69 | 33.02 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-linux) | 255.43&nbsp;🟢&nbsp;↓ | 7.52&nbsp;🟢&nbsp;↓ | 27.10&nbsp;🟢&nbsp;↓ |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#linux-flash-attention) (reference) | 312.48 | 7.69 | 33.02 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-linux) | 251.07&nbsp;🟢&nbsp;↓ | 7.52&nbsp;🟢&nbsp;↓ | 27.10&nbsp;🟢&nbsp;↓ |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) (reference) | 258.72 | 7.70 | 33.03 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-linux) | 194.42&nbsp;🟢&nbsp;↓ | 7.52&nbsp;🟢&nbsp;↓ | 27.12&nbsp;🟢&nbsp;↓ |
+
+#### Denoising
+
+| Transformer / self-attention | Latency (s) | Average (s/step) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: | ---: |
+| [BF16 / default SDPA](ltx23-video-details.md#linux-native) (reference) | 266.20 | 33.27 | 7.69 | 32.96 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-linux) | 206.56&nbsp;🟢&nbsp;↓ | 25.82&nbsp;🟢&nbsp;↓ | 7.52&nbsp;🟢&nbsp;↓ | 27.10&nbsp;🟢&nbsp;↓ |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#linux-flash-attention) (reference) | 258.64 | 32.33 | 7.69 | 32.97 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-linux) | 203.07&nbsp;🟢&nbsp;↓ | 25.38&nbsp;🟢&nbsp;↓ | 7.52&nbsp;🟢&nbsp;↓ | 27.10&nbsp;🟢&nbsp;↓ |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) (reference) | 204.05 | 25.51 | 7.70 | 32.98 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-linux) | 146.16&nbsp;🟢&nbsp;↓ | 18.27&nbsp;🟢&nbsp;↓ | 7.52&nbsp;🟢&nbsp;↓ | 27.12&nbsp;🟢&nbsp;↓ |
+
+#### Video VAE decode
+
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [BF16 / default SDPA](ltx23-video-details.md#linux-native) (reference) | 19.00 | 7.17 | 13.91 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-linux) | 18.99&nbsp;🟢&nbsp;↓ | 6.83&nbsp;🟢&nbsp;↓ | 14.69&nbsp;🔴&nbsp;↑ |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#linux-flash-attention) (reference) | 19.06 | 7.01 | 14.19 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-linux) | 18.92&nbsp;🟢&nbsp;↓ | 6.83&nbsp;🟢&nbsp;↓ | 14.59&nbsp;🔴&nbsp;↑ |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) (reference) | 19.66 | 6.38 | 14.49 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-linux) | 18.92&nbsp;🟢&nbsp;↓ | 6.83&nbsp;🔴&nbsp;↑ | 14.55&nbsp;🔴&nbsp;↑ |
+
+INT8 reduced denoise time by 22.4%, 21.5% and 28.4%, and tracked total by
+20.2%, 19.7% and 24.9%, with default SDPA, FlashAttention 2 and Sol
+respectively. Peak process RSS fell by 5.91 GiB to 5.92 GiB (17.9%) in every
+pair, and the absolute GPU peak by 0.17 GiB to 0.18 GiB. INT8 with Sol had the
+shortest tracked total of all Linux rows: 194.42 s, 39.3% less than BF16 with
+default SDPA. Each figure is one timed run.
+
+<a id="linux-int8-output-quality"></a>
+
+#### Output quality
+
+INT8 output is not bit-identical to BF16. The table compares the luma (Y) of
+all 193 frames, as in the [Windows table](#output-quality).
+
+| Case | PSNR Y (dB) / SSIM Y vs BF16, same attention | PSNR Y (dB) / SSIM Y vs BF16 default SDPA |
+| --- | ---: | ---: |
+| BF16 / FlashAttention 2 | N/A | 41.23 / 0.978 |
+| BF16 / Sol-Attn (sparse) | N/A | 23.89 / 0.733 |
+| INT8 / default SDPA | 34.31 / 0.947 | 34.31 / 0.947 |
+| INT8 / FlashAttention 2 | 34.54 / 0.948 | 33.88 / 0.942 |
+| INT8 / Sol-Attn (sparse) | 35.37 / 0.957 | 24.04 / 0.738 |
+
+The Linux INT8 videos have not been visually reviewed. See the
+[INT8 phase measurements](ltx23-video-phases.md#linux-int8).
+
 ## Recommendations
 
 | Hardware / priority | Recommendation from these measurements |

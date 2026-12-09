@@ -1256,6 +1256,211 @@ Each INT8 row follows the BF16 row with the same self-attention method. All six 
 
 </details>
 
+<a id="linux-int8"></a>
+
+## Linux — INT8 transformer, 8-second workload
+
+Each INT8 row follows the BF16 row with the same self-attention method. All six runs share the build; BF16 applies its saved profile and INT8 runs at the structural floor.
+
+### Precision comparison
+
+#### Text encoder
+
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [BF16 / default SDPA](ltx23-video-details.md#linux-native) | 11.09 | 4.51 | 26.32 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-linux) | 11.69 | 4.48 | 26.33 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 11.09 | 4.47 | 26.32 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-linux) | 11.48 | 4.48 | 26.33 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 11.27 | 4.48 | 26.33 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-linux) | 11.38 | 4.48 | 26.33 |
+
+#### Denoising
+
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [BF16 / default SDPA](ltx23-video-details.md#linux-native) | 266.20 | 7.69 | 32.96 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-linux) | 206.56 | 7.52 | 27.10 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 258.64 | 7.69 | 32.97 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-linux) | 203.07 | 7.52 | 27.10 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 204.05 | 7.70 | 32.98 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-linux) | 146.16 | 7.52 | 27.12 |
+
+#### Video VAE decode
+
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [BF16 / default SDPA](ltx23-video-details.md#linux-native) | 19.00 | 7.17 | 13.91 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-linux) | 18.99 | 6.83 | 14.69 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 19.06 | 7.01 | 14.19 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-linux) | 18.92 | 6.83 | 14.59 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 19.66 | 6.38 | 14.49 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-linux) | 18.92 | 6.83 | 14.55 |
+
+<details markdown="1">
+<summary>Other setup phases</summary>
+
+**Connectors**
+
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [BF16 / default SDPA](ltx23-video-details.md#linux-native) | 4.68 | 2.14 | 11.41 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-linux) | 4.78 | 2.12 | 11.32 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 4.64 | 2.10 | 11.42 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-linux) | 4.64 | 2.12 | 11.42 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 4.65 | 2.11 | 11.37 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-linux) | 4.64 | 2.12 | 11.42 |
+
+**Image conditioning encoder**
+
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [BF16 / default SDPA](ltx23-video-details.md#linux-native) | 1.61 | 2.15 | 8.00 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-linux) | 1.66 | 2.12 | 8.00 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 1.60 | 2.11 | 7.99 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-linux) | 1.61 | 2.12 | 8.00 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 1.60 | 2.12 | 8.01 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-linux) | 1.60 | 2.12 | 8.01 |
+
+**Audio conditioning preparation**
+
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [BF16 / default SDPA](ltx23-video-details.md#linux-native) | 0.29 | 2.16 | 6.79 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-linux) | 0.30 | 2.13 | 6.79 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 0.29 | 2.12 | 6.78 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-linux) | 0.29 | 2.13 | 6.79 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 0.29 | 2.13 | 6.80 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-linux) | 0.29 | 2.13 | 6.79 |
+
+**Transformer load and preparation**
+
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [BF16 / default SDPA](ltx23-video-details.md#linux-native) | 0.80 | 2.16 | 6.89 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-linux) | 1.02 | 2.13 | 6.99 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 0.79 | 2.12 | 6.89 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-linux) | 0.95 | 2.13 | 6.99 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 0.80 | 2.13 | 6.91 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-linux) | 0.91 | 2.13 | 6.99 |
+
+**Transformer attachment**
+
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [BF16 / default SDPA](ltx23-video-details.md#linux-native) | 9.25 | 2.23 | 33.02 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-linux) | 4.03 | 2.16 | 15.83 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 9.20 | 2.19 | 33.02 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-linux) | 3.86 | 2.16 | 14.96 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 9.26 | 2.20 | 33.03 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-linux) | 3.95 | 2.16 | 16.23 |
+
+</details>
+
+<details markdown="1">
+<summary>Other decoder and output phases</summary>
+
+**Load video VAE**
+
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [BF16 / default SDPA](ltx23-video-details.md#linux-native) | 0.29 | 6.69 | 7.94 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-linux) | 0.22 | 5.99 | 7.48 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 0.26 | 6.06 | 8.09 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-linux) | 0.22 | 5.99 | 7.48 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 0.23 | 6.38 | 7.49 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-linux) | 0.22 | 5.99 | 7.49 |
+
+**Cleanup video VAE**
+
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [BF16 / default SDPA](ltx23-video-details.md#linux-native) | 0.24 | 6.05 | 7.47 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-linux) | 0.30 | 5.86 | 7.48 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 0.24 | 6.01 | 7.48 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-linux) | 0.30 | 5.86 | 7.49 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 0.31 | 6.01 | 7.49 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-linux) | 0.31 | 5.86 | 7.50 |
+
+**Load audio VAE**
+
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [BF16 / default SDPA](ltx23-video-details.md#linux-native) | 0.04 | 6.05 | 7.47 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-linux) | 0.03 | 4.49 | 7.48 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 0.03 | 6.01 | 7.48 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-linux) | 0.03 | 4.49 | 7.49 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 0.04 | 6.01 | 7.49 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-linux) | 0.03 | 4.49 | 7.50 |
+
+**Audio VAE decode**
+
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [BF16 / default SDPA](ltx23-video-details.md#linux-native) | 0.04 | 6.05 | 7.47 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-linux) | 0.03 | 4.49 | 7.48 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 0.03 | 6.01 | 7.48 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-linux) | 0.03 | 4.49 | 7.49 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 0.04 | 6.01 | 7.49 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-linux) | 0.03 | 4.49 | 7.50 |
+
+**Cleanup audio VAE**
+
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [BF16 / default SDPA](ltx23-video-details.md#linux-native) | 0.24 | 6.05 | 7.47 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-linux) | 0.23 | 4.49 | 7.48 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 0.24 | 6.01 | 7.48 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-linux) | 0.23 | 4.49 | 7.49 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 0.32 | 6.01 | 7.49 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-linux) | 0.23 | 4.49 | 7.50 |
+
+**Load vocoder**
+
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [BF16 / default SDPA](ltx23-video-details.md#linux-native) | 0.21 | 6.05 | 7.48 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-linux) | 0.18 | 4.49 | 7.50 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 0.19 | 6.01 | 7.49 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-linux) | 0.18 | 4.49 | 7.50 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 0.26 | 6.01 | 7.71 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-linux) | 0.19 | 4.49 | 7.51 |
+
+**Vocoder**
+
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [BF16 / default SDPA](ltx23-video-details.md#linux-native) | 0.56 | 6.05 | 7.58 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-linux) | 0.55 | 4.49 | 7.59 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 0.54 | 6.01 | 7.58 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-linux) | 0.54 | 4.49 | 7.59 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 0.58 | 6.01 | 7.60 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-linux) | 0.55 | 4.49 | 7.60 |
+
+**Cleanup vocoder**
+
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [BF16 / default SDPA](ltx23-video-details.md#linux-native) | 0.27 | 6.05 | 7.58 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-linux) | 0.26 | 4.49 | 7.59 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 0.27 | 6.01 | 7.58 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-linux) | 0.26 | 4.49 | 7.59 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 0.34 | 6.01 | 7.60 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-linux) | 0.27 | 4.49 | 7.60 |
+
+**Save video**
+
+| Transformer / self-attention | Latency (s) | Peak GPU (absolute, GiB) | Peak RAM (RSS, GiB) |
+| --- | ---: | ---: | ---: |
+| [BF16 / default SDPA](ltx23-video-details.md#linux-native) | 1.71 | 6.05 | 8.76 |
+| [INT8 / default SDPA](ltx23-video-details.md#int8-linux) | 1.70 | 4.49 | 8.77 |
+| [BF16 / FlashAttention 2](ltx23-video-details.md#linux-flash-attention) | 1.70 | 6.01 | 8.76 |
+| [INT8 / FlashAttention 2](ltx23-video-details.md#int8-linux) | 1.69 | 4.49 | 8.78 |
+| [BF16 / Sol-Attn (sparse)](ltx23-video-details.md#linux-sol-attention) | 1.73 | 6.01 | 8.78 |
+| [INT8 / Sol-Attn (sparse)](ltx23-video-details.md#int8-linux) | 1.73 | 4.49 | 8.78 |
+
+</details>
+
 <a id="windows-cumulative-model-features"></a>
 
 ## Windows — cumulative model features
