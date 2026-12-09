@@ -117,8 +117,11 @@ native arena owns every UNet parameter, dense convolutions included. Native
 transport reads the stored checkpoint bytes, so the checkpoint files must be in
 the compute dtype: the default BF16 repository qualifies, the float16 variant of
 the original release needs `--model-variant fp16 --dtype float16`. Both text
-encoders use official leaf offload through DDO and the VAE is resident. The
-allocator bootstrap runs before any CUDA-owning import.
+encoders default to native VMM ownership under an encoder-only ceiling
+(`--no-text-encoder-native-vmm` selects official leaf offload).
+`--vae-vmm-offload` gives the VAE native ownership under its own ceiling;
+otherwise the VAE is resident. The allocator bootstrap runs before any
+CUDA-owning import.
 
 `--ddo-profile NAME` selects a VMM residency profile for the UNet; `auto` derives
 the name from the shape, precision and guidance scale. `--build-ddo-profile`
@@ -126,7 +129,36 @@ measures it with a short denoise and stops before decoding. Without a profile or
 an explicit `--ddo-vmm-resident-weight-budget-gb`, DDO uses the component's
 structural floor.
 
+The measured [`vmm_fast` row](../benchmarks/sdxl-details.md#windows-1024-vmm-fast)
+uses these commands: a three-step profile build, then the 30-step run with the
+same options.
+
 ```powershell
-python -B scripts/sdxl/run_dynamic_modular_vmm.py --help
-python -B scripts/sdxl/run_dynamic_modular_vmm.py --steps 30 --guidance-scale 7.5 --seed 42
+python -B scripts/sdxl/run_dynamic_modular_vmm.py --steps 3 --guidance-scale 7.5 --seed 42 `
+  --ddo-vmm-total-staging-gb 0.625 --ddo-vmm-source-cache-gb 6 --ddo-vmm-source-registered-gb 6 `
+  --text-encoder-native-vmm --vae-vmm-offload --vae-vmm-resident-weight-budget-gb 0.5 `
+  --no-ddo-vmm-execution-backing-reclaim --ddo-profile sdxl-1024x1024-30steps-vmm-fast --build-ddo-profile
+python -B scripts/sdxl/run_dynamic_modular_vmm.py --steps 30 --guidance-scale 7.5 --seed 42 `
+  --ddo-vmm-total-staging-gb 0.625 --ddo-vmm-source-cache-gb 6 --ddo-vmm-source-registered-gb 6 `
+  --text-encoder-native-vmm --vae-vmm-offload --vae-vmm-resident-weight-budget-gb 0.5 `
+  --no-ddo-vmm-execution-backing-reclaim --ddo-profile sdxl-1024x1024-30steps-vmm-fast
 ```
+
+The benchmark controller runs the same stages with
+`--recipe sdxl --family runtime --case vmm-fast`; see
+[reproduction](../benchmarks/reproduction.md).
+
+**WSL:** WSL limits how much host memory CUDA can register (about 1.1 GiB in
+total on the tested machine). The defaults above register more and stop with
+`cuMemHostRegister failed: CUDA_ERROR_OUT_OF_MEMORY` while attaching the text
+encoder. Use smaller transfer budgets and leaf text encoders, as the WSL video
+recipe does:
+
+```bash
+python -B scripts/sdxl/run_dynamic_modular_vmm.py --steps 30 --guidance-scale 7.5 --seed 42 \
+  --ddo-vmm-total-staging-gb 0.375 --ddo-vmm-source-cache-gb 6 --ddo-vmm-source-registered-gb 0.5 \
+  --no-text-encoder-native-vmm
+```
+
+These WSL settings completed an eight-step check; WSL has no published SDXL
+measurements.
