@@ -165,7 +165,7 @@ runner's help. This is separate from CUDA tensor cleanup before decode.
 Run elevated when requesting purge and check the reported result.
 Purge is off by default. Add a positive switch for each phase you want to
 enable. Explicit switches take precedence over environment overrides where the
-runner supports them. The published DDO RC5 wheel still enables the first
+runner supports them. The DDO `0.1.0rc5` wheel still enables the first
 three phases through `one_shot_fast`. When using that wheel, pass the
 corresponding `--no-purge-...` switches to disable those inherited phases.
 Keep the phase switches explicit in benchmark recipes and inspect the saved

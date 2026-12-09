@@ -40,7 +40,7 @@ workloads through the public runners, without the benchmark controller.
 Use the Base checkpoint snapshot `d26bb61231c349cf6b7896fa83353113880e1ba3`
 and reviewed custom blocks from [measurement details](../benchmarks/qwen-image-21-details.md).
 Replace the local checkpoint and standalone BF16 VAE paths with your own.
-Run from an activated, installed RC5 environment without inherited DDO budget,
+Run from an activated, installed package environment without inherited DDO budget,
 purge or attention overrides. Use the same environment for calibration and inference.
 All primary recipes use default SDPA, the standard KV cache, no purge,
 and no single-frame, alias, band, padding, tiling or compile optimizations.

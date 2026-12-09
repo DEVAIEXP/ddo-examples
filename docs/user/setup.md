@@ -20,7 +20,7 @@ DDO and the allocator are installed as packages; their source repositories are
 not required. Run the examples directly from this checkout. Keep Windows,
 native Linux and WSL environments separate.
 
-The commands below install DDO and allocator `0.1.0rc5`, together with the
+The commands below install DDO and allocator `0.1.0rc6`, together with the
 model dependencies in `pyproject.toml` and versions in `constraints.txt`.
 They select an explicit Python environment, so activation is not needed during
 installation. Matching packages already installed are reused. Stop if a command

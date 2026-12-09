@@ -1,8 +1,8 @@
 # Stable Diffusion XL
 
 > **Status:** experimental. Selected Windows measurements are in the
-> [SDXL benchmarks](../benchmarks/sdxl.md). The DDO linear runner needs DDO options
-> that the published `0.1.0rc5` package does not include.
+> [SDXL benchmarks](../benchmarks/sdxl.md). The DDO runners need DDO and allocator
+> `0.1.0rc6` or later.
 
 ## Model and requirements
 

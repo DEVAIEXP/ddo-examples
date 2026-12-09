@@ -44,13 +44,13 @@ are part of the recipe; calibration selects a budget for your hardware. Run them
 examples checkout with your Python environment activated. Each command includes
 its own options.
 
-Use an installed RC5 environment without inherited DDO budget, purge or
+Use an installed package environment without inherited DDO budget, purge or
 attention overrides. Calibration and inference must use that same environment.
 The checkpoint and prompt defaults match this workload; when selecting local
 weights explicitly, add `--model-path` pointing to the snapshot above.
 
 These recipes require DDO's opt-in purge defaults: omitting a purge flag leaves
-that phase disabled. The earlier RC5 wheel enables some purges through its
+that phase disabled. The earlier `0.1.0rc5` wheel enables some purges through its
 presets; check the [installed-package caveat](runner-controls.md#windows-standby-purge)
 before using that wheel to reproduce the no-purge rows.
 
@@ -153,7 +153,7 @@ python -B scripts/ltx2_image/run_dynamic_modular_vmm_distilled.py `
   --memory-monitor rss --metrics-level 2 --save-metrics --output-dir outputs/ltx23-image/nvme
 ```
 
-The published DDO RC5 wheel predates automatic NVMe discovery. With that wheel,
+The DDO `0.1.0rc5` wheel predates automatic NVMe discovery. With that wheel,
 set `DDO_VMM_LIBRARY_PATH` to the DLL from the installed allocator wheel.
 
 ### Linear capacity profile

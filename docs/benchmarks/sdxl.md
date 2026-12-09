@@ -3,8 +3,8 @@
 [Test hardware and platform limits](hardware.md) · [Phase measurements](sdxl-phases.md) · [Measurement details](sdxl-details.md).
 
 > **Experimental.** These rows were measured with DDO and allocator
-> `0.1.0rc6` and Diffusers 0.43.0. The SDXL DDO runners use DDO options that
-> the published `0.1.0rc5` package does not include. Windows is the only
+> `0.1.0rc6` and Diffusers 0.43.0. The SDXL DDO runners need DDO `0.1.0rc6` or
+> later. Windows is the only
 > measured platform.
 
 Times are seconds. GPU peaks are sampled absolute driver usage, and RAM

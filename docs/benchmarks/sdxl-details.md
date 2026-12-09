@@ -44,8 +44,8 @@ python -B benchmarks/run_benchmark.py --platform windows --recipe sdxl --family 
 ```
 
 Executing a case (`--preflight` or `--execute`) requires installed DDO and
-allocator wheels, not editable source installs. The DDO runners need options
-that `0.1.0rc5` does not include. The Leaf `record_stream` and `vmm-fast` rows
+allocator wheels, not editable source installs. The DDO runners need DDO
+`0.1.0rc6` or later. The Leaf `record_stream` and `vmm-fast` rows
 were executed by the controller with installed DDO and allocator `0.1.0rc6`
 wheels; the other rows were measured with the runner commands shown in each
 section.
