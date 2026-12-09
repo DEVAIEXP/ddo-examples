@@ -51,7 +51,7 @@ from the denoise callback intervals. GPU memory is sampled every 0.1 s as
 absolute `cudaMemGetInfo` usage; RAM is process RSS.
 
 The 1280×704 runtime and feature rows were measured as one series with DDO and
-allocator `0.1.0rc6` and custom blocks `3d177c7`, PCIe 4.0
+allocator `0.1.0rc6` and custom blocks `5ed2d6c`, PCIe 4.0
 x16 reported at the start of every run and an idle desktop. The INT8 rows used
 `triton-windows` 3.7.1.post27. No VMM profile matched these shapes, so the BF16
 transformer ran at its structural floor; the INT8 transformer always runs at its
@@ -356,7 +356,7 @@ Frame-batched denormalization lowered the decode GPU peak from 7.16 GiB to
 ### Row 1 — official Diffusers Leaf, unmodified blocks
 
 `scripts/minimax_h3/run_diffusers_leaf.py` with no optimization flag; custom
-blocks `569ea62`, which carry no numerical change from the Diffusers 0.43.0
+blocks `58a8644`, which carry no numerical change from the Diffusers 0.43.0
 modular pipeline. Text encoder and transformer use streamed official Diffusers
 leaf offload, the video VAE non-streamed Leaf. Each component is loaded,
 attached, run and released in its own phase, like the DDO runners.
@@ -370,7 +370,7 @@ forwards of 104-161 s; decode took 220.91 s.
 
 ### Row 2a — exact AdaLN precompute
 
-Adds `--precompute-adaln` (custom blocks `744bd5d`). Before the Leaf hooks are
+Adds `--precompute-adaln` (custom blocks `46b2086`). Before the Leaf hooks are
 attached, the AdaLN modulation of every block is computed once per timestep from
 the original weights, and the 13.01 billion projection parameters are released.
 Precompute took 19.69 s; later forwards fell from about 68 s to about 40 s and
@@ -381,7 +381,7 @@ became steady.
 ### Row 2b — read layers only, saved AdaLN table, streamed VAE
 
 Adds `--text-encoder-read-layers-only`, `--adaln-table PATH` (computed and saved
-on first use) and `--vae-stream` (custom blocks `419d0b3`). The text encoder
+on first use) and `--vae-stream` (custom blocks `16a0bbd`). The text encoder
 keeps 51 of 64 layers, the layers up to the hidden state the pipeline reads, and
 skips 6.34 billion parameters. Encoding took 83.84 s instead of 107.50 s.
 The first forward fell from 183.4 s to 114.5 s because the shorter encoder read
@@ -401,7 +401,7 @@ projection pages through the page cache, so the first forward fell from
 
 ### Row 2f — decoded chunks in host memory
 
-Adds `--vae-offload-decoded-chunks` (custom blocks `024d4ba`, Diffusers issue
+Adds `--vae-offload-decoded-chunks` (custom blocks `1955b37`, Diffusers issue
 #15119). Decoded frame chunks move to host memory as they are produced; the
 decode GPU peak fell from 3.54 GiB to 3.15 GiB. The total change is within
 run-to-run variation.
@@ -418,7 +418,7 @@ instead of 104.86 s, with a 7.89 GiB absolute GPU peak during decode.
 
 ### Row 2i — AdaLN-free transformer from the original checkpoint
 
-Adds `--adaln-free-transformer` (custom blocks `db72945`). Inference loads the
+Adds `--adaln-free-transformer` (custom blocks `95a5fa8`). Inference loads the
 unchanged original checkpoint with `MiniMaxH3SplitAdaLNTransformer3DModel`, which
 skips the AdaLN projection tensors; the saved table is used instead. An earlier
 measurement of this step read a cut text-encoder copy from another drive and was
@@ -430,7 +430,7 @@ reads everything from the original snapshot.
 ### Row 3 — `vmm_fast`, unmodified blocks
 
 `scripts/minimax_h3/run_dynamic_modular_vmm.py --ddo-preset auto` with no model
-optimization (custom blocks `db72945`, whose default path equals the unmodified
+optimization (custom blocks `95a5fa8`, whose default path equals the unmodified
 blocks), streamed Leaf video VAE. The 64-layer text encoder uses native VMM under
 a 4 GiB resident ceiling; the transformer uses `vmm_fast_runtime` with file-slice
 transport and a calibrated 3.45 GiB resident profile. Encoding took 28.05 s
@@ -462,7 +462,7 @@ peak rose to 26.89 GiB because the cache holds weight pages in the process.
 
 ### Row 4c — frame-batched denormalization
 
-Adds `--vae-denormalize-frames 8` (custom blocks `a7e3574`, Diffusers issue
+Adds `--vae-denormalize-frames 8` (custom blocks `0014b7b`, Diffusers issue
 #15119): pixel denormalization runs on eight frames at a time instead of the whole
 decoded video in float32. Decode GPU peak 7.16 → 6.05 GiB; decode time unchanged.
 
@@ -470,7 +470,7 @@ decoded video in float32. Decode GPU peak 7.16 → 6.05 GiB; decode time unchang
 
 ### Row 4d — RoPE without concatenation (exact recipe)
 
-Adds `--rotary-without-concat` (custom blocks `9734c1e`, Diffusers issue #15401):
+Adds `--rotary-without-concat` (custom blocks `eca699e`, Diffusers issue #15401):
 the rotary embedding is applied to the query and key in place during inference
 instead of building concatenated temporaries. The forward fell by about 0.3 s.
 The denoise GPU peak rose from 5.55 GiB to 5.76 GiB because the smaller
@@ -594,7 +594,7 @@ FlashAttention 2 and the block step cache together. Computed forwards took about
 
 All rows use the exact recipe or the fast recipe with
 `--feed-forward-chunk-size 4096 --normalization-chunk-size 4096`, custom blocks
-`3d177c7`, DDO and allocator `0.1.0rc6`. The fast rows store the
+`5ed2d6c`, DDO and allocator `0.1.0rc6`. The fast rows store the
 cached update in BF16 (`--block-cache-delta-dtype same`); at 1344×768 a float32
 update would add about 0.82 GB. The AdaLN table saved for the 864×480 workload is
 reused: it depends on the timestep grid, not on the frame size. No profile was
@@ -667,7 +667,7 @@ Linux with the benchmark controller (`benchmarks/run_benchmark.py --platform
 linux --recipe minimax-h3-1280`) on the same machine: Ubuntu 26.04.1, RTX 3060
 Ti 8 GiB, 64 GiB RAM, NVIDIA driver 615.71.09, Python 3.12, Torch 2.12.1+cu132,
 Diffusers 0.43.0, Transformers 5.15.1, flash-attn 2.8.3, Triton 3.7.1,
-`PYTORCH_ALLOC_CONF=expandable_segments:True`, custom blocks `97cf8ab`. The
+`PYTORCH_ALLOC_CONF=expandable_segments:True`, custom blocks `68aca18`. The
 controller confirmed PCIe 4.0 x16 at the start of every run, and DDO reported
 no fault failure, plan mismatch or transport failure in any accepted row.
 

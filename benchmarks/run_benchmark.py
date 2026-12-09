@@ -37,7 +37,7 @@ FP8_CASE = "fp8-weight-only"
 # Locally converted group-128 INT8 transformer (kernels.int8_quant), by video self-attention backend.
 INT8_CASES = {"int8-g128": "default", "int8-g128-flash-attn2": "flash-attn2", "int8-g128-sol-attn": "sol-attn"}
 INT8_KERNEL_SOURCES = ("kernels/int8_quant/__init__.py", "kernels/int8_quant/triton_g128.py")
-VIDEO_BLOCKS_REVISION = "ae42dd1a04346f2f1e4ab11c209ea4af5357dd6e"
+VIDEO_BLOCKS_REVISION = "93ef5baeeeb53e38eeff344138f23a22d2f98bfc"
 NORMALIZATION_CASE = "sdpa-normalization-1024"
 REFERENCE_CASE = "sdpa-reference-5s"
 FAMILIES = ("runtime", "model-features", "attention")

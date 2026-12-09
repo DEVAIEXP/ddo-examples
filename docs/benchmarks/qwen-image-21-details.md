@@ -300,7 +300,7 @@ matched both other WSL runs by SHA-256.
 
 Select `--platform wsl --recipe qwen-image21 --family runtime --case vmm-fast`.
 Use a clean checkout of the custom blocks at
-`cd1efe4ad857b3e15fe5cb675842b4283750b805` and pass it with `--custom-blocks`.
+`36cab6787da8d1ceaec0888e2bd72cbf3c50071e` and pass it with `--custom-blocks`.
 The transformer uses `vmm/auto` (`vmm_fast_runtime`) with the source dispatcher
 active and an applied 4.34 GiB resident weight budget. Staging, source cache
 and registration budgets were 0.625 GiB, 16 GiB and 0.5 GiB, respectively.
@@ -344,7 +344,7 @@ not additional timing rows or prerequisites for interpreting these tables.
 The RC5 pair uses saved `OzzyGT/Qwen_Image_2_1_sdnq_dynamic_4bit` snapshot
 `59d4c3610379d91fb023c4d0b6527c76755491c4` and BF16 Base auxiliaries from
 `Qwen/Qwen-Image-2.1`, snapshot `d26bb61231c349cf6b7896fa83353113880e1ba3`.
-Reviewed Qwen custom blocks are `cd1efe4ad857b3e15fe5cb675842b4283750b805`.
+Reviewed Qwen custom blocks are `36cab6787da8d1ceaec0888e2bd72cbf3c50071e`.
 The saved recipe specifies unsigned four-bit weights, dynamic quantization
 and Hadamard transforms; the runner preserves SDNQ's backend forward.
 
@@ -387,7 +387,7 @@ CPU latent readback. These phase intervals are already included in tracked total
 
 The [nine Qwen VAE configurations](model-features.md#linux-qwen-vae-observations)
 use Base snapshot `d26bb61231c349cf6b7896fa83353113880e1ba3`, custom blocks
-`cd1efe4ad857b3e15fe5cb675842b4283750b805`, BF16, 1024×1024, 20 steps,
+`36cab6787da8d1ceaec0888e2bd72cbf3c50071e`, BF16, 1024×1024, 20 steps,
 seed 42, guidance 1, KV cache and the same capybara prompt. Driver 615.71.09,
 installed RC5, Torch 2.12.1+cu132 and Diffusers 0.41.0 match the Linux host.
 Default SDPA, native VMM encoder and VAE, and the source dispatcher are fixed.

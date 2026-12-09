@@ -69,7 +69,7 @@ class MigrationContracts(unittest.TestCase):
             with patch("diffusers.ModularPipelineBlocks.from_pretrained", return_value="blocks") as load:
                 self.assertEqual(runner.load_custom_blocks(args), "blocks")
         self.assertEqual(download.call_args.kwargs["allow_patterns"], ["*.py", "modular_config.json"])
-        self.assertEqual(download.call_args.kwargs["revision"], "f5c712e93c52283cb101da26d4a4544c808666bf")
+        self.assertEqual(download.call_args.kwargs["revision"], "221798bc0549a968389c0aee645a275a0937aa8a")
         self.assertTrue(download.call_args.kwargs["local_files_only"])
         load.assert_called_once_with("code-snapshot", trust_remote_code=True, local_files_only=True)
 

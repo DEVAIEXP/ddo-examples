@@ -27,7 +27,7 @@ RECIPES = {
     "ltx23-image": {
         "folder": "ltx2_image", "model": "elismasilva/ltx2.3-image-distilled-1.1",
         "snapshot": "5cd2f057b18d3964f7dc1ce9ab061e9dd22754b9",
-        "blocks": "6e0e04e9305a05040237456be6bc35635cd630d7",
+        "blocks": "8b1e95fa5cec91dc799e445cf82d034b7af9ff46",
         "size": (1280, 704), "steps": 8, "seed": 43,
         "prompt": "Fisheye close-up of a calico cat wearing a tiny flower crown, sniffing the camera lens in a sunny park, "
                   "with bright colors, realistic fur detail, and playful viral-pet energy.",
@@ -35,7 +35,7 @@ RECIPES = {
     "qwen-image21": {
         "folder": "qwen_image_21", "model": "Qwen/Qwen-Image-2.1",
         "snapshot": "d26bb61231c349cf6b7896fa83353113880e1ba3",
-        "blocks": "cd1efe4ad857b3e15fe5cb675842b4283750b805",
+        "blocks": "36cab6787da8d1ceaec0888e2bd72cbf3c50071e",
         "size": (1024, 1024), "steps": 20, "seed": 42,
         "prompt": "A capybara wearing a wizard hat, reading by candlelight, oil painting",
     },

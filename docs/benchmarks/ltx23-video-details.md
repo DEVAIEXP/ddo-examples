@@ -202,7 +202,7 @@ outputs across platforms.
 
 The [Linux pressure comparison](ltx23-video.md#linux-bf16) uses the same
 checkpoint, conditioning inputs, prompt and reviewed custom blocks
-(`ae42dd1a04346f2f1e4ab11c209ea4af5357dd6e`) as the Windows workload. All
+(`93ef5baeeeb53e38eeff344138f23a22d2f98bfc`) as the Windows workload. All
 Linux rows were measured with DDO and allocator `0.1.0rc6`, Python 3.12.14,
 Torch 2.12.1+cu132, Diffusers 0.43.0 and NVIDIA driver 615.71.09 on an
 RTX 3060 Ti 8 GiB. No standby purge is used on Linux, and the local budget
@@ -381,7 +381,7 @@ quality or numerical equivalence on Linux.
 
 The [WSL pressure comparison](ltx23-video.md#wsl-bf16) uses the same checkpoint,
 prompt, guitar image and input audio as the Windows 8-second workload and
-custom blocks at revision `ae42dd1a04346f2f1e4ab11c209ea4af5357dd6e`.
+custom blocks at revision `93ef5baeeeb53e38eeff344138f23a22d2f98bfc`.
 The WSL environment used DDO and allocator 0.1.0rc5, Diffusers 0.41.0, and
 PyTorch 2.12.1+cu132. Windows standby purges were absent. Chunking, phase
 modulation, compact timesteps, in-place residuals and RoPE reuse were disabled.

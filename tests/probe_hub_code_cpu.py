@@ -14,7 +14,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--local-files-only", action="store_true")
     options = parser.parse_args()
-    revision = "f5c712e93c52283cb101da26d4a4544c808666bf"
+    revision = "221798bc0549a968389c0aee645a275a0937aa8a"
     values = ["--custom-blocks-revision", revision]
     if options.local_files_only:
         values += ["--local-files-only"]

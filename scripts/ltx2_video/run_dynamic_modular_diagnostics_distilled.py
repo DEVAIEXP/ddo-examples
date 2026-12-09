@@ -428,7 +428,7 @@ def load_custom_blocks(args):
         # standard trusted local loader. Never download weights in this step.
         revision = args.custom_blocks_revision
         if revision is None and source == "elismasilva/ltx2.3_video_custom_blocks":
-            revision = "f5c712e93c52283cb101da26d4a4544c808666bf"
+            revision = "221798bc0549a968389c0aee645a275a0937aa8a"
         source = snapshot_download(
             repo_id=source, revision=revision,
             allow_patterns=["*.py", "modular_config.json"],
