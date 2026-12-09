@@ -878,7 +878,7 @@ def video_case_description(name, family):
         return "vmm / auto, transformer vmm_fast_runtime, saved FP8 weight-only transformer"
     if name in INT8_CASES:
         attention = INT8_CASES[name]
-        return ("vmm / auto, transformer vmm_fast_runtime, local group-128 INT8 transformer, attention "
+        return ("vmm / auto, transformer vmm_fast_runtime, group-128 INT8 transformer (Hub by default), attention "
                 + ("SDPA" if attention == "default" else attention))
     if name == OFFICIAL_LEAF_CASE:
         return "Diffusers Leaf reference (not a DDO preset)"
